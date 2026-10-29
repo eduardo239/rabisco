@@ -6,7 +6,7 @@ namespace Rabisco.Services;
 /// <summary>Preferências globais, guardadas em settings.json ao lado do banco de notas.</summary>
 public static class AppSettings
 {
-    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes);
+    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null);
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -16,9 +16,29 @@ public static class AppSettings
     private static readonly Data Loaded = Load();
     private static string _fontKey = NoteFonts.Get(Loaded.Font).Key;
     private static readonly Dictionary<string, double> FontSizes = Loaded.FontSizes ?? new();
+    private static bool _spellCheck = Loaded.SpellCheck ?? true;
 
     /// <summary>Disparado quando a fonte ativa ou o tamanho dela muda.</summary>
     public static event EventHandler? FontChanged;
+
+    /// <summary>Disparado quando o corretor de texto é ligado ou desligado.</summary>
+    public static event EventHandler? SpellCheckChanged;
+
+    public static bool SpellCheck
+    {
+        get => _spellCheck;
+        set
+        {
+            if (_spellCheck == value)
+            {
+                return;
+            }
+
+            _spellCheck = value;
+            Save();
+            SpellCheckChanged?.Invoke(null, EventArgs.Empty);
+        }
+    }
 
     public static string FontKey
     {
@@ -73,7 +93,7 @@ public static class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes)));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck)));
         }
         catch (IOException)
         {

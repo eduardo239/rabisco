@@ -8,18 +8,21 @@
     <!-- A barra de título nativa fica sobreposta ao papel (sem faixa própria); o texto começa logo abaixo dela. -->
     <Grid x:Name="RootGrid" Background="Transparent">
 
-        <TextBox
+        <!-- RichEditBox só para colorir a sintaxe (#, -, ...); o texto salvo continua puro. -->
+        <RichEditBox
             x:Name="ContentBox"
             Margin="14,30,14,14"
             Padding="4,4,4,4"
-            AcceptsReturn="True"
             BorderThickness="0"
+            ClipboardCopyFormat="PlainText"
+            DisabledFormattingAccelerators="All"
+            Paste="ContentBox_Paste"
             PlaceholderText="Anote algo…"
             ScrollViewer.VerticalScrollBarVisibility="Auto"
             TextChanged="ContentBox_TextChanged"
             TextWrapping="Wrap">
-            <!-- Remove fundo e borda do TextBox para o texto ficar "no papel". -->
-            <TextBox.Resources>
+            <!-- Remove fundo e borda do editor para o texto ficar "no papel". -->
+            <RichEditBox.Resources>
                 <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
                 <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
                 <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
@@ -27,8 +30,8 @@
                 <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
                 <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                 <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-            </TextBox.Resources>
-        </TextBox>
+            </RichEditBox.Resources>
+        </RichEditBox>
 
         <!-- Barra superior: [+] [área de arrastar] [fixar] [menu] [botão fechar do sistema] -->
         <Grid
@@ -115,6 +118,22 @@
                                     <FontIcon FontSize="12" Glyph="&#xE710;" />
                                 </Button>
                             </Grid>
+
+                            <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <ToggleSwitch
+                                x:Name="SpellCheckToggle"
+                                Header="Corretor de texto"
+                                OffContent="Desligado"
+                                OnContent="Ligado"
+                                Toggled="SpellCheckToggle_Toggled" />
+
+                            <ToggleSwitch
+                                x:Name="StartupToggle"
+                                Header="Iniciar com o Windows"
+                                OffContent="Desligado"
+                                OnContent="Ligado"
+                                Toggled="StartupToggle_Toggled" />
 
                             <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 

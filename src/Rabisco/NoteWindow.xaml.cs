@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -11,6 +12,7 @@ using Rabisco.Interop;
 using Rabisco.Models;
 using Rabisco.Services;
 using Rabisco.Theming;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 using VirtualKey = Windows.System.VirtualKey;
 using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
@@ -32,6 +34,8 @@ public sealed partial class NoteWindow : Window
     private bool _syncingFontPicker;
     private bool _contentDirty;
     private bool _layoutDirty;
+    private bool _highlighting;
+    private bool _syncingToggles;
 
     public NoteWindow(Note note, NoteManager manager)
     {
@@ -57,12 +61,14 @@ public sealed partial class NoteWindow : Window
         _contentTimer = CreateDebounceTimer(FlushContent);
         _layoutTimer = CreateDebounceTimer(FlushLayout);
 
-        ContentBox.Text = note.Content;
+        ContentBox.Document.SetText(TextSetOptions.None, note.Content.Replace("\r\n", "\n").Replace('\n', '\r'));
         BuildColorPicker();
         BuildFontPicker();
         ApplyFont();
         AddZoomAccelerators();
         AppSettings.FontChanged += OnFontChanged;
+        AppSettings.SpellCheckChanged += OnSpellCheckChanged;
+        ContentBox.IsSpellCheckEnabled = AppSettings.SpellCheck;
         UpdatePinButton();
 
         RootGrid.Loaded += OnLoaded;
@@ -91,12 +97,13 @@ public sealed partial class NoteWindow : Window
         ApplyColors();
         UpdateCaptionInset();
         ContentBox.Focus(FocusState.Programmatic);
-        ContentBox.Select(ContentBox.Text.Length, 0);
+        ContentBox.Document.Selection.SetRange(TextConstants.MaxUnitCount, TextConstants.MaxUnitCount);
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
         AppSettings.FontChanged -= OnFontChanged;
+        AppSettings.SpellCheckChanged -= OnSpellCheckChanged;
         FlushPendingChanges();
         _manager.OnWindowClosed(this);
     }
@@ -228,16 +235,61 @@ public sealed partial class NoteWindow : Window
 
     // ---- Conteúdo e salvamento ----
 
-    private void ContentBox_TextChanged(object sender, TextChangedEventArgs e)
+    // Texto puro do editor: o RichEditBox separa parágrafos com \r e sempre termina com um \r extra.
+    private string GetPlainText()
     {
-        if (ContentBox.Text == Note.Content)
+        ContentBox.Document.GetText(TextGetOptions.None, out var text);
+        text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        return text.EndsWith('\n') ? text[..^1] : text;
+    }
+
+    private void ContentBox_TextChanged(object sender, RoutedEventArgs e)
+    {
+        // Mudanças de formatação (o próprio realce) também disparam este evento.
+        if (_highlighting)
         {
             return;
         }
 
-        Note.Content = ContentBox.Text;
+        var text = GetPlainText();
+        if (text == Note.Content)
+        {
+            return;
+        }
+
+        Note.Content = text;
         _contentDirty = true;
         Restart(_contentTimer);
+        Highlight();
+    }
+
+    private void Highlight()
+    {
+        _highlighting = true;
+        try
+        {
+            NoteHighlighter.Apply(ContentBox.Document, NotePalette.Ink(RootGrid.ActualTheme == ElementTheme.Dark), RootGrid.ActualTheme == ElementTheme.Dark);
+        }
+        finally
+        {
+            _highlighting = false;
+        }
+    }
+
+    // Cola sempre texto puro, sem trazer formatação de outros programas.
+    private async void ContentBox_Paste(object sender, TextControlPasteEventArgs e)
+    {
+        var content = Clipboard.GetContent();
+        if (!content.Contains(StandardDataFormats.Text))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var text = await content.GetTextAsync();
+        var selection = ContentBox.Document.Selection;
+        selection.SetText(TextSetOptions.None, text.Replace("\r\n", "\n").Replace('\n', '\r'));
+        selection.Collapse(false);
     }
 
     private void FlushContent()
@@ -286,6 +338,7 @@ public sealed partial class NoteWindow : Window
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         RootGrid.Background = new SolidColorBrush(NotePalette.Body(Note.Color, dark));
         ContentBox.Foreground = new SolidColorBrush(NotePalette.Ink(dark));
+        Highlight();
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
         UpdateSwatchChecks();
     }
@@ -364,10 +417,34 @@ public sealed partial class NoteWindow : Window
 
     private void MoreFlyout_Opening(object sender, object e)
     {
+        _syncingToggles = true;
+        SpellCheckToggle.IsOn = AppSettings.SpellCheck;
+        StartupToggle.IsOn = StartupRegistration.IsEnabled;
+        _syncingToggles = false;
         DeleteButton.Visibility = Visibility.Visible;
         DeleteConfirmPanel.Visibility = Visibility.Collapsed;
         UpdateSwatchChecks();
     }
+
+    private void SpellCheckToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingToggles)
+        {
+            AppSettings.SpellCheck = SpellCheckToggle.IsOn;
+        }
+    }
+
+    private void StartupToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingToggles)
+        {
+            StartupRegistration.SetEnabled(StartupToggle.IsOn);
+        }
+    }
+
+    // Disparado por qualquer nota; todas as janelas abertas acompanham.
+    private void OnSpellCheckChanged(object? sender, EventArgs e) =>
+        DispatcherQueue.TryEnqueue(() => ContentBox.IsSpellCheckEnabled = AppSettings.SpellCheck);
 
     private void ShowList_Click(object sender, RoutedEventArgs e)
     {
