@@ -18,6 +18,7 @@ public partial class App : Application
 
     private NoteManager? _notes;
     private MainWindow? _mainWindow;
+    private DispatcherQueueTimer? _reminderTimer;
 
     public App()
     {
@@ -53,9 +54,27 @@ public partial class App : Application
             _notes.RestoreOpenNotes();
         }
 
+        StartReminders();
+
         // Uma segunda execução do Rabisco é redirecionada para cá (ver Program.cs).
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         AppInstance.GetCurrent().Activated += (_, _) => dispatcher.TryEnqueue(ShowMainWindow);
+    }
+
+    // Confere os calendários logo após subir (com um respiro para a bandeja existir) e depois a cada minuto.
+    private void StartReminders()
+    {
+        _notes!.RemindersDue += events => _mainWindow?.ShowReminder(events);
+
+        _reminderTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _reminderTimer.Interval = TimeSpan.FromSeconds(5);
+        _reminderTimer.IsRepeating = true;
+        _reminderTimer.Tick += (_, _) =>
+        {
+            _reminderTimer.Interval = TimeSpan.FromMinutes(1);
+            _notes.CheckReminders();
+        };
+        _reminderTimer.Start();
     }
 
     public void ShowMainWindow() => _mainWindow?.ShowAndActivate();

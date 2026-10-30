@@ -76,3 +76,11 @@ $RECYCLE.BIN/
 *~
 *.log
 *.tmp
+
+# ---- Dados locais do Rabisco (normalmente em %LOCALAPPDATA%, nunca devem entrar no repositório) ----
+*.db
+*.db-wal
+*.db-shm
+vault.key
+vault.key.tmp
+settings.json

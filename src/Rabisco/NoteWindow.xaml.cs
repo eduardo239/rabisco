@@ -21,7 +21,7 @@ using WinRT.Interop;
 namespace Rabisco;
 
 /// <summary>Janela de uma nota adesiva.</summary>
-public sealed partial class NoteWindow : Window
+public sealed partial class NoteWindow : Window, INoteWindow
 {
     private const int DefaultSize = 320;
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(400);

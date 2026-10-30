@@ -50,6 +50,23 @@ public sealed class Note : INotifyPropertyChanged
         }
     }
 
+    public NoteKind Kind { get; set; }
+
+    public bool IsCalendar => Kind == NoteKind.Calendar;
+
+    // Ícone do tipo na lista de notas (notas de texto não mostram nenhum).
+    public bool HasKindIcon => Kind != NoteKind.Text;
+
+    public string KindGlyph => Kind switch
+    {
+        NoteKind.Checklist => "",
+        NoteKind.Vault => "",
+        _ => "",
+    };
+
+    // Dia (yyyy-MM-dd) em que os lembretes deste calendário foram verificados pela última vez.
+    public string? NotifiedOn { get; set; }
+
     public bool IsOpen { get; set; }
 
     public bool IsPinned { get; set; }
@@ -66,7 +83,22 @@ public sealed class Note : INotifyPropertyChanged
     {
         get
         {
-            // O TextBox do WinUI usa '\r' como quebra de linha.
+            if (Kind == NoteKind.Calendar)
+            {
+                return CalendarPreview();
+            }
+
+            if (Kind == NoteKind.Checklist)
+            {
+                return ChecklistPreview();
+            }
+
+            if (Kind == NoteKind.Vault)
+            {
+                return VaultPreview();
+            }
+
+            // O editor do WinUI usa '\r' como quebra de linha.
             var text = _content.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
             if (text.Length == 0)
             {
@@ -87,6 +119,49 @@ public sealed class Note : INotifyPropertyChanged
                 ? local.ToString("t", culture)
                 : local.ToString("d MMM", culture);
         }
+    }
+
+    // Só nomes de apps/sites; nunca usuários nem senhas.
+    private string VaultPreview()
+    {
+        var entries = VaultEntries.Parse(_content);
+        if (entries.Count == 0)
+        {
+            return "Cofre vazio";
+        }
+
+        var header = entries.Count == 1 ? "1 senha guardada" : $"{entries.Count} senhas guardadas";
+        return string.Join('\n', entries.Take(3).Select(e => e.Site).Prepend(header));
+    }
+
+    // Progresso e os primeiros itens pendentes.
+    private string ChecklistPreview()
+    {
+        var items = ChecklistItems.Parse(_content);
+        if (items.Count == 0)
+        {
+            return "Lista vazia";
+        }
+
+        var done = items.Count(i => i.Done);
+        var pending = items.Where(i => !i.Done).Take(3).Select(i => $"☐ {i.Text}");
+        var header = $"{done} de {items.Count} concluídos";
+        return string.Join('\n', pending.Prepend(header));
+    }
+
+    // Próximas datas marcadas, uma por linha.
+    private string CalendarPreview()
+    {
+        var events = CalendarEvents.Parse(_content);
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var upcoming = events.Where(e => e.Date >= today).OrderBy(e => e.Date).Take(4).ToList();
+        if (upcoming.Count == 0)
+        {
+            return events.Count == 0 ? "Calendário vazio" : "Nenhum evento futuro";
+        }
+
+        var culture = CultureInfo.CurrentCulture;
+        return string.Join('\n', upcoming.Select(e => $"{e.Date.ToString("d MMM", culture)}  {e.Title}"));
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

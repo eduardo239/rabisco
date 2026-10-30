@@ -40,17 +40,41 @@
                 QueryIcon="Find"
                 TextChanged="SearchBox_TextChanged" />
 
-            <Button
+            <!-- Clique = nova nota; a setinha escolhe outro tipo de card. -->
+            <SplitButton
                 Grid.Column="1"
                 AutomationProperties.Name="Nova nota"
-                Click="NewNote_Click"
-                Style="{StaticResource AccentButtonStyle}"
-                ToolTipService.ToolTip="Nova nota">
-                <Button.KeyboardAccelerators>
+                Click="NewNoteSplit_Click"
+                ToolTipService.ToolTip="Nova nota (Ctrl+N)">
+                <SplitButton.KeyboardAccelerators>
                     <KeyboardAccelerator Key="N" Modifiers="Control" />
-                </Button.KeyboardAccelerators>
+                </SplitButton.KeyboardAccelerators>
                 <FontIcon FontSize="14" Glyph="&#xE710;" />
-            </Button>
+                <SplitButton.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Click="NewNote_Click" Text="Nota">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE70F;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewChecklist_Click" Text="Lista de tarefas">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE73A;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewCalendar_Click" Text="Calendário">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE787;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewVault_Click" Text="Cofre de senhas">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE72E;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </SplitButton.Flyout>
+            </SplitButton>
 
             <Button
                 Grid.Column="2"
@@ -115,11 +139,19 @@
                         <Border Background="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}" CornerRadius="7,0,0,7" />
 
                         <StackPanel Grid.Column="1" Padding="12,8,12,10" Spacing="2">
-                            <TextBlock
-                                HorizontalAlignment="Right"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind UpdatedLabel, Mode=OneWay}" />
+                            <Grid>
+                                <FontIcon
+                                    HorizontalAlignment="Left"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="{x:Bind KindGlyph}"
+                                    Visibility="{x:Bind HasKindIcon}" />
+                                <TextBlock
+                                    HorizontalAlignment="Right"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind UpdatedLabel, Mode=OneWay}" />
+                            </Grid>
                             <TextBlock
                                 MaxLines="4"
                                 Text="{x:Bind Preview, Mode=OneWay}"

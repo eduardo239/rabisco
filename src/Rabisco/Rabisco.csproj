@@ -24,12 +24,34 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
+  <!--
+    `dotnet publish` gera um app autocontido: leva o .NET junto e roda em qualquer PC (ou pasta) sem instalar nada.
+    `dotnet run`/F5 continuam usando o .NET instalado, que compila mais rápido.
+  -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
   <!-- Permite `dotnet build` / `dotnet run` sem informar -r ou -p:Platform. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == ''">
     <RuntimeIdentifier Condition="'$(Platform)' == 'x86'">win-x86</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
   </PropertyGroup>
+
+  <!--
+    O Rabisco vive na bandeja: fechar a janela não encerra o processo, e o Rabisco.exe em uso fica bloqueado.
+    Sem isto, `dotnet run` após uma alteração falha ao copiar o exe (MSB3027) depois de ~10 tentativas.
+    Só no Debug, e só o processo que roda deste mesmo diretório de saída (o app publicado não é afetado).
+  -->
+  <Target Name="StopRunningDebugInstance" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Debug' And '$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <_DebugExePath>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(OutDir)$(AssemblyName).exe'))</_DebugExePath>
+    </PropertyGroup>
+    <Exec Command="powershell -NoProfile -NonInteractive -Command &quot;Get-Process -Name '$(AssemblyName)' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '$(_DebugExePath)' } | Stop-Process -Force; exit 0&quot;"
+          ContinueOnError="true"
+          StandardOutputImportance="low" />
+  </Target>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
@@ -44,6 +66,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250310001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />
+    <!-- DPAPI: protege a chave do cofre com a conta do Windows (ver Services/SecretProtector.cs). -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
     <!-- Força o SQLite nativo corrigido (o 2.1.10 trazido pelo Microsoft.Data.Sqlite tem a GHSA-2m69-gcr7-jv3q). -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.11" />
     <!-- Biblioteca nativa do SQLite 3.53.3; sobrescreve a 2.1.x trazida pelo bundle. -->

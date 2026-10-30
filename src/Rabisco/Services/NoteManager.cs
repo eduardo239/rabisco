@@ -13,7 +13,7 @@ public sealed class NoteManager
     private const int CascadeOffset = 40;
 
     private readonly NoteRepository _repository;
-    private readonly Dictionary<string, NoteWindow> _windows = new();
+    private readonly Dictionary<string, INoteWindow> _windows = new();
 
     public NoteManager(NoteRepository repository)
     {
@@ -33,6 +33,9 @@ public sealed class NoteManager
 
     public event EventHandler? AllNotesClosed;
 
+    /// <summary>Disparado quando há eventos de calendário marcados para hoje que ainda não foram avisados.</summary>
+    public event Action<IReadOnlyList<CalendarEvent>>? RemindersDue;
+
     public void Load()
     {
         foreach (var note in _repository.GetAll())
@@ -49,7 +52,7 @@ public sealed class NoteManager
         }
     }
 
-    public Note Create(string content = "", Note? near = null)
+    public Note Create(string content = "", Note? near = null, NoteKind kind = NoteKind.Text)
     {
         var now = DateTimeOffset.Now;
         var note = new Note
@@ -57,8 +60,15 @@ public sealed class NoteManager
             Id = Guid.NewGuid().ToString("N"),
             CreatedAt = now,
             UpdatedAt = now,
+            Kind = kind,
             Content = content,
-            Color = near?.Color ?? NoteColor.Yellow,
+            Color = near?.Color ?? kind switch
+            {
+                NoteKind.Calendar => NoteColor.Blue,
+                NoteKind.Checklist => NoteColor.Green,
+                NoteKind.Vault => NoteColor.Purple,
+                _ => NoteColor.Yellow,
+            },
         };
 
         if (near is { X: int x, Y: int y })
@@ -85,9 +95,67 @@ public sealed class NoteManager
         note.IsOpen = true;
         _repository.Upsert(note);
 
-        var window = new NoteWindow(note, this);
-        _windows[note.Id] = window;
-        window.Activate();
+        if (note.Kind == NoteKind.Calendar)
+        {
+            var calendar = new CalendarWindow(note, this);
+            _windows[note.Id] = calendar;
+            calendar.Activate();
+        }
+        else if (note.Kind == NoteKind.Vault)
+        {
+            var vault = new VaultWindow(note, this);
+            _windows[note.Id] = vault;
+            vault.Activate();
+        }
+        else if (note.Kind == NoteKind.Checklist)
+        {
+            var checklist = new ChecklistWindow(note, this);
+            _windows[note.Id] = checklist;
+            checklist.Activate();
+        }
+        else
+        {
+            var window = new NoteWindow(note, this);
+            _windows[note.Id] = window;
+            window.Activate();
+        }
+    }
+
+    /// <summary>Avisa dos eventos de hoje de todos os calendários ainda não verificados no dia.</summary>
+    public void CheckReminders()
+    {
+        var today = CalendarEvents.Key(DateOnly.FromDateTime(DateTime.Today));
+        var due = new List<CalendarEvent>();
+
+        foreach (var note in Notes.Where(n => n.IsCalendar && n.NotifiedOn != today).ToList())
+        {
+            due.AddRange(CalendarEvents.Parse(note.Content).Where(e => CalendarEvents.Key(e.Date) == today));
+            note.NotifiedOn = today;
+            SaveLayout(note);
+        }
+
+        if (due.Count > 0)
+        {
+            RemindersDue?.Invoke(due);
+        }
+    }
+
+    /// <summary>Evento recém-criado: se for para hoje, avisa na hora em vez de esperar o dia seguinte.</summary>
+    public void NotifyAdded(Note note, CalendarEvent added)
+    {
+        if (added.Date != DateOnly.FromDateTime(DateTime.Today))
+        {
+            return;
+        }
+
+        if (note.NotifiedOn != CalendarEvents.Key(added.Date))
+        {
+            CheckReminders();
+        }
+        else
+        {
+            RemindersDue?.Invoke([added]);
+        }
     }
 
     /// <summary>Salva uma alteração de conteúdo/cor e move a nota para o topo da lista.</summary>
@@ -116,8 +184,22 @@ public sealed class NoteManager
         }
     }
 
+    public void SaveSecret(string entryId, byte[] data) => _repository.SaveSecret(entryId, data);
+
+    public byte[]? LoadSecret(string entryId) => _repository.GetSecret(entryId);
+
+    public void DeleteSecret(string entryId) => _repository.DeleteSecret(entryId);
+
     public void Delete(Note note)
     {
+        if (note.Kind == NoteKind.Vault)
+        {
+            foreach (var entry in VaultEntries.Parse(note.Content))
+            {
+                _repository.DeleteSecret(entry.Id);
+            }
+        }
+
         _repository.Delete(note.Id);
         Notes.Remove(note);
 
@@ -144,7 +226,7 @@ public sealed class NoteManager
 
     public void CancelShutdown() => IsShuttingDown = false;
 
-    internal void OnWindowClosed(NoteWindow window)
+    internal void OnWindowClosed(INoteWindow window)
     {
         var note = window.Note;
         _windows.Remove(note.Id);

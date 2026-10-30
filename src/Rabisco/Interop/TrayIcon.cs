@@ -14,6 +14,9 @@ internal sealed class TrayIcon : IDisposable
     public const int CommandNewNote = 2;
     public const int CommandQuit = 3;
     public const int CommandToggleStartup = 4;
+    public const int CommandNewCalendar = 5;
+    public const int CommandNewChecklist = 6;
+    public const int CommandNewVault = 7;
 
     private const uint IconId = 1;
 
@@ -41,6 +44,22 @@ internal sealed class TrayIcon : IDisposable
     {
         var data = CreateData();
         _added = NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_ADD, ref data);
+    }
+
+    /// <summary>Mostra uma notificação do Windows ancorada ao ícone da bandeja.</summary>
+    public void ShowBalloon(string title, string message)
+    {
+        if (!_added)
+        {
+            return;
+        }
+
+        var data = CreateData();
+        data.uFlags |= NativeMethods.NIF_INFO;
+        data.szInfoTitle = title.Length > 63 ? title[..63] : title;
+        data.szInfo = message.Length > 255 ? message[..254] + "…" : message;
+        data.dwInfoFlags = NativeMethods.NIIF_INFO;
+        NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref data);
     }
 
     public void Dispose()
@@ -89,6 +108,9 @@ internal sealed class TrayIcon : IDisposable
         {
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CommandShowList, "Abrir lista de notas");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CommandNewNote, "Nova nota");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CommandNewCalendar, "Novo calendário");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CommandNewChecklist, "Nova lista de tarefas");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CommandNewVault, "Novo cofre de senhas");
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             var startupFlags = NativeMethods.MF_STRING | (IsStartupEnabled?.Invoke() == true ? NativeMethods.MF_CHECKED : 0);
             NativeMethods.AppendMenu(menu, startupFlags, CommandToggleStartup, "Iniciar com o Windows");

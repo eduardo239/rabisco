@@ -62,10 +62,13 @@ internal static class NativeMethods
     public const uint WM_RBUTTONUP = 0x0205;
 
     public const uint NIM_ADD = 0;
+    public const uint NIM_MODIFY = 1;
     public const uint NIM_DELETE = 2;
     public const uint NIF_MESSAGE = 0x01;
     public const uint NIF_ICON = 0x02;
     public const uint NIF_TIP = 0x04;
+    public const uint NIF_INFO = 0x10;
+    public const uint NIIF_INFO = 0x01;
 
     public const uint MF_STRING = 0x0000;
     public const uint MF_CHECKED = 0x0008;

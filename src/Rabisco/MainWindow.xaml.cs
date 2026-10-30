@@ -99,6 +99,21 @@ public sealed partial class MainWindow : Window
 
     private void NewNote_Click(object sender, RoutedEventArgs e) => _manager.Create();
 
+    private void NewNoteSplit_Click(SplitButton sender, SplitButtonClickEventArgs e) => _manager.Create();
+
+    private void NewCalendar_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Calendar);
+
+    private void NewVault_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Vault);
+
+    private void NewChecklist_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Checklist);
+
+    /// <summary>Notificação do Windows para os eventos marcados para hoje.</summary>
+    public void ShowReminder(IReadOnlyList<CalendarEvent> events)
+    {
+        var message = string.Join('\n', events.Select(e => e.Title));
+        _tray.ShowBalloon(events.Count == 1 ? "Hoje no calendário" : $"Hoje no calendário ({events.Count})", message);
+    }
+
     private void NotesList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is Note note)
@@ -167,6 +182,15 @@ public sealed partial class MainWindow : Window
                     break;
                 case TrayIcon.CommandNewNote:
                     _manager.Create();
+                    break;
+                case TrayIcon.CommandNewCalendar:
+                    _manager.Create(kind: NoteKind.Calendar);
+                    break;
+                case TrayIcon.CommandNewChecklist:
+                    _manager.Create(kind: NoteKind.Checklist);
+                    break;
+                case TrayIcon.CommandNewVault:
+                    _manager.Create(kind: NoteKind.Vault);
                     break;
                 case TrayIcon.CommandToggleStartup:
                     StartupRegistration.SetEnabled(!StartupRegistration.IsEnabled);

@@ -6,7 +6,7 @@ namespace Rabisco.Data;
 
 public sealed class NoteRepository
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 3;
 
     private readonly string _connectionString;
 
@@ -35,7 +35,7 @@ public sealed class NoteRepository
 
         if (version < 1)
         {
-            command.CommandText = $"""
+            command.CommandText = """
                 CREATE TABLE IF NOT EXISTS notes (
                     id          TEXT PRIMARY KEY,
                     content     TEXT    NOT NULL DEFAULT '',
@@ -48,6 +48,29 @@ public sealed class NoteRepository
                     is_pinned   INTEGER NOT NULL DEFAULT 0,
                     created_at  TEXT    NOT NULL,
                     updated_at  TEXT    NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        if (version < 2)
+        {
+            // Cartões de calendário: tipo da nota e último dia em que os lembretes foram verificados.
+            command.CommandText = """
+                ALTER TABLE notes ADD COLUMN kind       TEXT NOT NULL DEFAULT 'Text';
+                ALTER TABLE notes ADD COLUMN notified_on TEXT NULL;
+                PRAGMA user_version = 2;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        if (version < 3)
+        {
+            // Senhas do cofre: só o texto cifrado (ver SecretProtector), uma linha por credencial.
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS vault_secrets (
+                    entry_id TEXT PRIMARY KEY,
+                    data     BLOB NOT NULL
                 );
                 PRAGMA user_version = {SchemaVersion};
                 """;
@@ -63,7 +86,7 @@ public sealed class NoteRepository
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, content, color, x, y, width, height, is_open, is_pinned, created_at, updated_at
+            SELECT id, content, color, x, y, width, height, is_open, is_pinned, created_at, updated_at, kind, notified_on
             FROM notes
             ORDER BY updated_at DESC;
             """;
@@ -85,6 +108,8 @@ public sealed class NoteRepository
                 IsPinned = reader.GetBoolean(8),
                 CreatedAt = ParseDate(reader.GetString(9)),
                 UpdatedAt = ParseDate(reader.GetString(10)),
+                Kind = Enum.TryParse<NoteKind>(reader.GetString(11), out var kind) ? kind : NoteKind.Text,
+                NotifiedOn = reader.IsDBNull(12) ? null : reader.GetString(12),
             });
         }
 
@@ -96,8 +121,8 @@ public sealed class NoteRepository
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO notes (id, content, color, x, y, width, height, is_open, is_pinned, created_at, updated_at)
-            VALUES ($id, $content, $color, $x, $y, $width, $height, $isOpen, $isPinned, $createdAt, $updatedAt)
+            INSERT INTO notes (id, content, color, x, y, width, height, is_open, is_pinned, created_at, updated_at, kind, notified_on)
+            VALUES ($id, $content, $color, $x, $y, $width, $height, $isOpen, $isPinned, $createdAt, $updatedAt, $kind, $notifiedOn)
             ON CONFLICT(id) DO UPDATE SET
                 content    = excluded.content,
                 color      = excluded.color,
@@ -107,7 +132,8 @@ public sealed class NoteRepository
                 height     = excluded.height,
                 is_open    = excluded.is_open,
                 is_pinned  = excluded.is_pinned,
-                updated_at = excluded.updated_at;
+                updated_at = excluded.updated_at,
+                notified_on = excluded.notified_on;
             """;
         command.Parameters.AddWithValue("$id", note.Id);
         command.Parameters.AddWithValue("$content", note.Content);
@@ -120,6 +146,8 @@ public sealed class NoteRepository
         command.Parameters.AddWithValue("$isPinned", note.IsPinned);
         command.Parameters.AddWithValue("$createdAt", FormatDate(note.CreatedAt));
         command.Parameters.AddWithValue("$updatedAt", FormatDate(note.UpdatedAt));
+        command.Parameters.AddWithValue("$kind", note.Kind.ToString());
+        command.Parameters.AddWithValue("$notifiedOn", (object?)note.NotifiedOn ?? DBNull.Value);
         command.ExecuteNonQuery();
     }
 
@@ -132,10 +160,46 @@ public sealed class NoteRepository
         command.ExecuteNonQuery();
     }
 
+    public void SaveSecret(string entryId, byte[] data)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO vault_secrets (entry_id, data) VALUES ($id, $data)
+            ON CONFLICT(entry_id) DO UPDATE SET data = excluded.data;
+            """;
+        command.Parameters.AddWithValue("$id", entryId);
+        command.Parameters.AddWithValue("$data", data);
+        command.ExecuteNonQuery();
+    }
+
+    public byte[]? GetSecret(string entryId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT data FROM vault_secrets WHERE entry_id = $id;";
+        command.Parameters.AddWithValue("$id", entryId);
+        return command.ExecuteScalar() as byte[];
+    }
+
+    public void DeleteSecret(string entryId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM vault_secrets WHERE entry_id = $id;";
+        command.Parameters.AddWithValue("$id", entryId);
+        command.ExecuteNonQuery();
+    }
+
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
+
+        // Páginas apagadas são sobrescritas com zeros: uma senha removida não sobra no arquivo.
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA secure_delete = ON;";
+        command.ExecuteNonQuery();
         return connection;
     }
 
