@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
     {
         _manager = manager;
         InitializeComponent();
+        WindowTheme.Attach(this, RootGrid);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -37,6 +38,7 @@ public sealed partial class MainWindow : Window
         var scale = NativeMethods.GetDpiForWindow(_hwnd) / 96.0;
         AppWindow.Resize(new SizeInt32((int)(380 * scale), (int)(600 * scale)));
 
+        SyncThemeItems();
         _manager.Notes.CollectionChanged += (_, _) => ApplyFilter();
         ApplyFilter();
 
@@ -142,6 +144,7 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = Content.XamlRoot,
+                RequestedTheme = RootGrid.RequestedTheme,
                 Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
                 Title = "Excluir nota?",
                 Content = "Esta nota será apagada permanentemente.",
@@ -157,6 +160,21 @@ public sealed partial class MainWindow : Window
         }
 
         _manager.Delete(note);
+    }
+
+    private void SyncThemeItems()
+    {
+        ThemeSystemItem.IsChecked = AppSettings.Theme == ElementTheme.Default;
+        ThemeLightItem.IsChecked = AppSettings.Theme == ElementTheme.Light;
+        ThemeDarkItem.IsChecked = AppSettings.Theme == ElementTheme.Dark;
+    }
+
+    private void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string tag && Enum.TryParse<ElementTheme>(tag, out var theme))
+        {
+            AppSettings.Theme = theme;
+        }
     }
 
     private void Quit_Click(object sender, RoutedEventArgs e) => App.Current.Quit();

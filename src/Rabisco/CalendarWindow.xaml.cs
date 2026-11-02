@@ -45,6 +45,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
         Note = note;
         _manager = manager;
         InitializeComponent();
+        WindowTheme.Attach(this, RootGrid);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);

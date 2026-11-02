@@ -83,6 +83,30 @@
                 <FontIcon FontSize="14" Glyph="&#xE712;" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutSubItem Text="Tema">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xE790;" />
+                            </MenuFlyoutSubItem.Icon>
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeSystemItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Default"
+                                Text="Sistema" />
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeLightItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Light"
+                                Text="Claro" />
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeDarkItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Dark"
+                                Text="Escuro" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="Quit_Click" Text="Sair do Rabisco">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE7E8;" />
@@ -112,7 +136,7 @@
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="models:Note">
                     <Grid
-                        MinHeight="72"
+                        MinHeight="40"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
@@ -138,26 +162,31 @@
 
                         <Border Background="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}" CornerRadius="7,0,0,7" />
 
-                        <StackPanel Grid.Column="1" Padding="12,8,12,10" Spacing="2">
-                            <Grid>
-                                <FontIcon
-                                    HorizontalAlignment="Left"
-                                    FontSize="12"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Glyph="{x:Bind KindGlyph}"
-                                    Visibility="{x:Bind HasKindIcon}" />
-                                <TextBlock
-                                    HorizontalAlignment="Right"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind UpdatedLabel, Mode=OneWay}" />
-                            </Grid>
+                        <Grid Grid.Column="1" Padding="12,0,12,0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="{x:Bind KindGlyph}"
+                                Visibility="{x:Bind HasKindIcon}" />
                             <TextBlock
-                                MaxLines="4"
-                                Text="{x:Bind Preview, Mode=OneWay}"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Text="{x:Bind FirstLine, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
+                                TextWrapping="NoWrap" />
+                            <TextBlock
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind UpdatedLabel, Mode=OneWay}" />
+                        </Grid>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

@@ -44,6 +44,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
         Note = note;
         _manager = manager;
         InitializeComponent();
+        WindowTheme.Attach(this, RootGrid);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
@@ -465,7 +466,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
 
     private void UpdatePinButton()
     {
-        PinIcon.Glyph = Note.IsPinned ? "" : "";
+        PinIcon.Glyph = Note.IsPinned ? "" : "";
         var label = Note.IsPinned ? "Desafixar do topo" : "Fixar sempre no topo";
         ToolTipService.SetToolTip(PinButton, label);
         AutomationProperties.SetName(PinButton, label);

@@ -28,6 +28,7 @@ public sealed class Note : INotifyPropertyChanged
             if (SetField(ref _content, value))
             {
                 OnPropertyChanged(nameof(Preview));
+                OnPropertyChanged(nameof(FirstLine));
             }
         }
     }
@@ -106,6 +107,17 @@ public sealed class Note : INotifyPropertyChanged
             }
 
             return text.Length > PreviewMaxLength ? text[..PreviewMaxLength] + "…" : text;
+        }
+    }
+
+    // Lista compacta: só a primeira linha do resumo.
+    public string FirstLine
+    {
+        get
+        {
+            var preview = Preview;
+            var end = preview.IndexOf('\n');
+            return (end < 0 ? preview : preview[..end]).Trim();
         }
     }
 

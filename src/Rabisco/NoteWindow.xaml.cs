@@ -6,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rabisco.Interop;
@@ -24,6 +25,8 @@ namespace Rabisco;
 public sealed partial class NoteWindow : Window, INoteWindow
 {
     private const int DefaultSize = 320;
+    private const int MaxUndoSteps = 200;
+    private static readonly TimeSpan UndoGroupDelay = TimeSpan.FromMilliseconds(700);
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(400);
 
     private readonly NoteManager _manager;
@@ -36,12 +39,17 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private bool _layoutDirty;
     private bool _highlighting;
     private bool _syncingToggles;
+    private readonly Stack<(string Text, int Caret)> _undoStack = new();
+    private readonly Stack<(string Text, int Caret)> _redoStack = new();
+    private int _lastCaret;
+    private DateTime _lastUndoPush;
 
     public NoteWindow(Note note, NoteManager manager)
     {
         Note = note;
         _manager = manager;
         InitializeComponent();
+        WindowTheme.Attach(this, RootGrid);
 
         // Barra de título nativa e fina, sobreposta ao papel: o sistema move a janela sem atraso.
         ExtendsContentIntoTitleBar = true;
@@ -62,6 +70,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _layoutTimer = CreateDebounceTimer(FlushLayout);
 
         ContentBox.Document.SetText(TextSetOptions.None, note.Content.Replace("\r\n", "\n").Replace('\n', '\r'));
+        ContentBox.PreviewKeyDown += ContentBox_PreviewKeyDown;
         BuildColorPicker();
         BuildFontPicker();
         ApplyFont();
@@ -257,7 +266,72 @@ public sealed partial class NoteWindow : Window, INoteWindow
             return;
         }
 
+        // Desfazer próprio: o realce altera a formatação e quebraria o histórico nativo.
+        // Digitação em sequência rápida vira um único passo.
+        var now = DateTime.UtcNow;
+        if (_undoStack.Count == 0 || now - _lastUndoPush > UndoGroupDelay)
+        {
+            _undoStack.Push((Note.Content, _lastCaret));
+            if (_undoStack.Count > MaxUndoSteps)
+            {
+                var kept = _undoStack.Take(MaxUndoSteps).Reverse().ToArray();
+                _undoStack.Clear();
+                foreach (var step in kept)
+                {
+                    _undoStack.Push(step);
+                }
+            }
+        }
+
+        _lastUndoPush = now;
+        _redoStack.Clear();
+
         Note.Content = text;
+        _lastCaret = ContentBox.Document.Selection.StartPosition;
+        _contentDirty = true;
+        Restart(_contentTimer);
+        Highlight();
+    }
+
+    private void ContentBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (!IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu))
+        {
+            return;
+        }
+
+        var shift = IsKeyDown(VirtualKey.Shift);
+        if (e.Key == VirtualKey.Z && !shift)
+        {
+            e.Handled = true;
+            Restore(_undoStack, _redoStack);
+        }
+        else if (e.Key == VirtualKey.Y || (e.Key == VirtualKey.Z && shift))
+        {
+            e.Handled = true;
+            Restore(_redoStack, _undoStack);
+        }
+    }
+
+    private static bool IsKeyDown(VirtualKey key) =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    private void Restore(Stack<(string Text, int Caret)> from, Stack<(string Text, int Caret)> to)
+    {
+        if (from.Count == 0)
+        {
+            return;
+        }
+
+        to.Push((Note.Content, _lastCaret));
+        var (text, caret) = from.Pop();
+
+        // Note.Content já igual ao novo texto: o TextChanged resultante é ignorado.
+        Note.Content = text;
+        ContentBox.Document.SetText(TextSetOptions.None, text.Replace("\r\n", "\n").Replace('\n', '\r'));
+        ContentBox.Document.Selection.SetRange(caret, caret);
+        _lastCaret = caret;
+        _lastUndoPush = DateTime.MinValue;
         _contentDirty = true;
         Restart(_contentTimer);
         Highlight();

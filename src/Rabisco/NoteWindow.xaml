@@ -18,6 +18,7 @@
             DisabledFormattingAccelerators="All"
             Paste="ContentBox_Paste"
             PlaceholderText="Anote algo…"
+            SelectionFlyout="{x:Null}"
             ScrollViewer.VerticalScrollBarVisibility="Auto"
             TextChanged="ContentBox_TextChanged"
             TextWrapping="Wrap">
@@ -76,11 +77,13 @@
                 <Button.Flyout>
                     <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="232" Spacing="6">
-                            <StackPanel
+                            <VariableSizedWrapGrid
                                 x:Name="ColorSwatches"
                                 HorizontalAlignment="Center"
-                                Orientation="Horizontal"
-                                Spacing="4" />
+                                ItemHeight="36"
+                                ItemWidth="36"
+                                MaximumRowsOrColumns="6"
+                                Orientation="Horizontal" />
 
                             <ComboBox
                                 x:Name="FontPicker"

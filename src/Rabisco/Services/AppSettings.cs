@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.UI.Xaml;
 using Rabisco.Theming;
 
 namespace Rabisco.Services;
@@ -6,7 +7,7 @@ namespace Rabisco.Services;
 /// <summary>Preferências globais, guardadas em settings.json ao lado do banco de notas.</summary>
 public static class AppSettings
 {
-    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null);
+    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null);
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -17,12 +18,33 @@ public static class AppSettings
     private static string _fontKey = NoteFonts.Get(Loaded.Font).Key;
     private static readonly Dictionary<string, double> FontSizes = Loaded.FontSizes ?? new();
     private static bool _spellCheck = Loaded.SpellCheck ?? true;
+    private static ElementTheme _theme = Enum.TryParse<ElementTheme>(Loaded.Theme, out var theme) ? theme : ElementTheme.Default;
 
     /// <summary>Disparado quando a fonte ativa ou o tamanho dela muda.</summary>
     public static event EventHandler? FontChanged;
 
     /// <summary>Disparado quando o corretor de texto é ligado ou desligado.</summary>
     public static event EventHandler? SpellCheckChanged;
+
+    /// <summary>Disparado quando o tema do app muda.</summary>
+    public static event EventHandler? ThemeChanged;
+
+    /// <summary>Default = segue o sistema.</summary>
+    public static ElementTheme Theme
+    {
+        get => _theme;
+        set
+        {
+            if (_theme == value)
+            {
+                return;
+            }
+
+            _theme = value;
+            Save();
+            ThemeChanged?.Invoke(null, EventArgs.Empty);
+        }
+    }
 
     public static bool SpellCheck
     {
@@ -93,7 +115,7 @@ public static class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck)));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString())));
         }
         catch (IOException)
         {

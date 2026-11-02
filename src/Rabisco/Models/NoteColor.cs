@@ -8,4 +8,10 @@ public enum NoteColor
     Purple,
     Blue,
     Gray,
+    Ice,
+    Clay,
+    Moss,
+    Mint,
+    Lime,
+    Silver,
 }

@@ -38,6 +38,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
         Note = note;
         _manager = manager;
         InitializeComponent();
+        WindowTheme.Attach(this, RootGrid);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);

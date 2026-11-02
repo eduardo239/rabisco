@@ -23,7 +23,24 @@ public static class NotePalette
         [NoteColor.Purple] = new("Lavanda",  Hex(0x9B8CF0), Hex(0xE8E3FF), Hex(0xD3CBFA), Hex(0x2D2943), Hex(0x4A3F80)),
         [NoteColor.Blue]   = new("Oceano",   Hex(0x5FB4D4), Hex(0xDAEFF7), Hex(0xBFE3F0), Hex(0x213440), Hex(0x275A70)),
         [NoteColor.Gray]   = new("Areia",    Hex(0xBFA990), Hex(0xF2EBE1), Hex(0xE5D9C8), Hex(0x2E2A26), Hex(0x4A4137)),
+        [NoteColor.Ice]    = Pair("Gelo",     0xE2FDFF, 0x5465FF),
+        [NoteColor.Clay]   = Pair("Argila",   0xEDBFB7, 0x6E9887),
+        [NoteColor.Moss]   = Pair("Musgo",    0xB5BFA1, 0x25171A),
+        [NoteColor.Mint]   = Pair("Menta",    0xE9FFF9, 0x40434E),
+        [NoteColor.Lime]   = Pair("Limão",    0xF0F3BD, 0x4C5B61),
+        [NoteColor.Silver] = Pair("Prata",    0xC5C5C5, 0x2C423F),
     };
+
+    // Par claro/escuro: o cabeçalho é o corpo levemente escurecido (claro) ou clareado (escuro).
+    private static Swatch Pair(string name, uint light, uint dark) =>
+        new(name, Hex(light), Hex(light), Mix(Hex(light), 0x000000, 0.08), Hex(dark), Mix(Hex(dark), 0xFFFFFF, 0.10));
+
+    private static Color Mix(Color from, uint toRgb, double amount)
+    {
+        var to = Hex(toRgb);
+        byte Channel(byte a, byte b) => (byte)(a + (b - a) * amount);
+        return Color.FromArgb(0xFF, Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
+    }
 
     private static readonly Dictionary<NoteColor, SolidColorBrush> AccentBrushes = new();
 
@@ -36,7 +53,7 @@ public static class NotePalette
         dark ? Swatches[color].DarkHeader : Swatches[color].LightHeader;
 
     // Cor do texto: tinta quente em vez de preto/branco puro.
-    public static Color Ink(bool dark) => dark ? Hex(0xF3EEE6) : Hex(0x2B2622);
+    public static Color Ink(bool dark) => dark ? Hex(0xEFF1ED) : Hex(0x333333);
 
     // Usada via x:Bind na lista de notas e no seletor de cor.
     public static SolidColorBrush AccentBrush(NoteColor color)
