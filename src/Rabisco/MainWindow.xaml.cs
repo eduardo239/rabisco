@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Rabisco.Interop;
 using Rabisco.Models;
 using Rabisco.Services;
@@ -28,7 +29,7 @@ public sealed partial class MainWindow : Window
     {
         _manager = manager;
         InitializeComponent();
-        WindowTheme.Attach(this, RootGrid);
+        WindowTheme.Attach(this, RootGrid, ApplyTitleBarColors);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -66,8 +67,20 @@ public sealed partial class MainWindow : Window
         NativeMethods.SetForegroundWindow(_hwnd);
     }
 
-    private void ApplyTitleBarColors() =>
+    private void ApplyTitleBarColors()
+    {
         TitleBarColors.Apply(AppWindow.TitleBar, RootGrid.ActualTheme == ElementTheme.Dark);
+
+        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
+
+        // Os cards leem o tema ao serem criados: recria a lista.
+        var items = FilteredNotes.ToList();
+        FilteredNotes.Clear();
+        foreach (var note in items)
+        {
+            FilteredNotes.Add(note);
+        }
+    }
 
     private void ApplyFilter()
     {
@@ -124,6 +137,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void Card_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
+        CardGlow.Show((Grid)sender);
+
+    private void Card_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) =>
+        CardGlow.Hide((Grid)sender);
+
     private void OpenNote_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is Note note)
@@ -145,6 +164,7 @@ public sealed partial class MainWindow : Window
             {
                 XamlRoot = Content.XamlRoot,
                 RequestedTheme = RootGrid.RequestedTheme,
+                Background = new SolidColorBrush(ThemePalette.Surface),
                 Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
                 Title = "Excluir nota?",
                 Content = "Esta nota será apagada permanentemente.",
@@ -164,14 +184,17 @@ public sealed partial class MainWindow : Window
 
     private void SyncThemeItems()
     {
-        ThemeSystemItem.IsChecked = AppSettings.Theme == ElementTheme.Default;
-        ThemeLightItem.IsChecked = AppSettings.Theme == ElementTheme.Light;
-        ThemeDarkItem.IsChecked = AppSettings.Theme == ElementTheme.Dark;
+        ThemeForestItem.IsChecked = AppSettings.Theme == AppTheme.Forest;
+        ThemeAmberItem.IsChecked = AppSettings.Theme == AppTheme.Amber;
+        ThemeGraphiteItem.IsChecked = AppSettings.Theme == AppTheme.Graphite;
+        ThemeMintItem.IsChecked = AppSettings.Theme == AppTheme.Mint;
+        ThemeButterItem.IsChecked = AppSettings.Theme == AppTheme.Butter;
+        ThemeMistItem.IsChecked = AppSettings.Theme == AppTheme.Mist;
     }
 
     private void Theme_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is string tag && Enum.TryParse<ElementTheme>(tag, out var theme))
+        if ((sender as FrameworkElement)?.Tag is string tag && Enum.TryParse<AppTheme>(tag, out var theme))
         {
             AppSettings.Theme = theme;
         }

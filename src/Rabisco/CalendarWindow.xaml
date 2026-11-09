@@ -35,8 +35,7 @@
                 <Button
                     AutomationProperties.Name="Mês anterior"
                     Click="PreviousMonth_Click"
-                    Style="{StaticResource NoteHeaderButtonStyle}"
-                    ToolTipService.ToolTip="Mês anterior">
+                    Style="{StaticResource NoteHeaderButtonStyle}">
                     <FontIcon FontSize="11" Glyph="&#xE76B;" />
                 </Button>
 
@@ -46,8 +45,7 @@
                     HorizontalAlignment="Stretch"
                     AutomationProperties.Name="Ir para hoje"
                     Click="Today_Click"
-                    Style="{StaticResource NoteHeaderButtonStyle}"
-                    ToolTipService.ToolTip="Ir para hoje">
+                    Style="{StaticResource NoteHeaderButtonStyle}">
                     <TextBlock x:Name="MonthText" FontWeight="SemiBold" />
                 </Button>
 
@@ -55,8 +53,7 @@
                     Grid.Column="2"
                     AutomationProperties.Name="Próximo mês"
                     Click="NextMonth_Click"
-                    Style="{StaticResource NoteHeaderButtonStyle}"
-                    ToolTipService.ToolTip="Próximo mês">
+                    Style="{StaticResource NoteHeaderButtonStyle}">
                     <FontIcon FontSize="11" Glyph="&#xE76C;" />
                 </Button>
             </Grid>
@@ -84,8 +81,7 @@
                         Grid.Column="1"
                         AutomationProperties.Name="Adicionar evento"
                         Click="Add_Click"
-                        Style="{StaticResource AccentButtonStyle}"
-                        ToolTipService.ToolTip="Adicionar">
+                        Style="{StaticResource AccentButtonStyle}">
                         <FontIcon FontSize="12" Glyph="&#xE710;" />
                     </Button>
                 </Grid>
@@ -123,8 +119,7 @@
             <Button
                 Grid.Column="2"
                 AutomationProperties.Name="Menu do calendário"
-                Style="{StaticResource NoteHeaderButtonStyle}"
-                ToolTipService.ToolTip="Menu">
+                Style="{StaticResource NoteHeaderButtonStyle}">
                 <FontIcon FontSize="12" Glyph="&#xE712;" />
                 <Button.Flyout>
                     <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">

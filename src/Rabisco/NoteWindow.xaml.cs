@@ -49,7 +49,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         Note = note;
         _manager = manager;
         InitializeComponent();
-        WindowTheme.Attach(this, RootGrid);
+        WindowTheme.Attach(this, RootGrid, ApplyColors);
 
         // Barra de título nativa e fina, sobreposta ao papel: o sistema move a janela sem atraso.
         ExtendsContentIntoTitleBar = true;
@@ -427,6 +427,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
             var button = new Button
             {
                 Padding = new Thickness(2),
+                Tag = color,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
                 Content = new Border
@@ -440,7 +441,6 @@ public sealed partial class NoteWindow : Window, INoteWindow
             };
 
             var name = NotePalette.DisplayName(color);
-            ToolTipService.SetToolTip(button, name);
             AutomationProperties.SetName(button, name);
             button.Click += (_, _) => SetColor(color);
 
@@ -451,6 +451,8 @@ public sealed partial class NoteWindow : Window, INoteWindow
 
     private void UpdateSwatchChecks()
     {
+        NotePalette.FilterSwatches(ColorSwatches);
+
         foreach (var (color, check) in _swatchChecks)
         {
             check.Visibility = color == Note.Color ? Visibility.Visible : Visibility.Collapsed;
@@ -485,7 +487,6 @@ public sealed partial class NoteWindow : Window, INoteWindow
     {
         PinIcon.Glyph = Note.IsPinned ? "" : "";
         var label = Note.IsPinned ? "Desafixar do topo" : "Fixar sempre no topo";
-        ToolTipService.SetToolTip(PinButton, label);
         AutomationProperties.SetName(PinButton, label);
     }
 

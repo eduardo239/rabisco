@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
+using Rabisco.Services;
 using Windows.UI;
 
 namespace Rabisco.Theming;

@@ -52,8 +52,7 @@
             <Button
                 AutomationProperties.Name="Nova nota"
                 Click="NewNote_Click"
-                Style="{StaticResource NoteHeaderButtonStyle}"
-                ToolTipService.ToolTip="Nova nota">
+                Style="{StaticResource NoteHeaderButtonStyle}">
                 <Button.KeyboardAccelerators>
                     <KeyboardAccelerator Key="N" Modifiers="Control" />
                 </Button.KeyboardAccelerators>
@@ -71,8 +70,7 @@
             <Button
                 Grid.Column="3"
                 AutomationProperties.Name="Menu da nota"
-                Style="{StaticResource NoteHeaderButtonStyle}"
-                ToolTipService.ToolTip="Menu">
+                Style="{StaticResource NoteHeaderButtonStyle}">
                 <FontIcon FontSize="12" Glyph="&#xE712;" />
                 <Button.Flyout>
                     <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">
@@ -104,8 +102,7 @@
                                 <Button
                                     Grid.Column="1"
                                     AutomationProperties.Name="Diminuir fonte"
-                                    Click="FontSmaller_Click"
-                                    ToolTipService.ToolTip="Diminuir (Ctrl -)">
+                                    Click="FontSmaller_Click">
                                     <FontIcon FontSize="12" Glyph="&#xE738;" />
                                 </Button>
                                 <TextBlock
@@ -116,8 +113,7 @@
                                 <Button
                                     Grid.Column="3"
                                     AutomationProperties.Name="Aumentar fonte"
-                                    Click="FontLarger_Click"
-                                    ToolTipService.ToolTip="Aumentar (Ctrl +)">
+                                    Click="FontLarger_Click">
                                     <FontIcon FontSize="12" Glyph="&#xE710;" />
                                 </Button>
                             </Grid>

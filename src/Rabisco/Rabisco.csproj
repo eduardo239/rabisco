@@ -57,7 +57,7 @@
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
-  <!-- Kalam (Google Fonts, licença OFL) usada no texto das notas. -->
+  <!-- Fontes do texto das notas (Google Fonts, licença OFL). -->
   <ItemGroup>
     <Content Include="Assets\Fonts\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

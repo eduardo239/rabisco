@@ -44,7 +44,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
         Note = note;
         _manager = manager;
         InitializeComponent();
-        WindowTheme.Attach(this, RootGrid);
+        WindowTheme.Attach(this, RootGrid, ApplyColors);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
@@ -202,6 +202,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
             var button = new Button
             {
                 Padding = new Thickness(2),
+                Tag = color,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
                 Content = new Border
@@ -215,7 +216,6 @@ public sealed partial class VaultWindow : Window, INoteWindow
             };
 
             var name = NotePalette.DisplayName(color);
-            ToolTipService.SetToolTip(button, name);
             AutomationProperties.SetName(button, name);
             button.Click += (_, _) => SetColor(color);
 
@@ -226,6 +226,8 @@ public sealed partial class VaultWindow : Window, INoteWindow
 
     private void UpdateSwatchChecks()
     {
+        NotePalette.FilterSwatches(ColorSwatches);
+
         foreach (var (color, check) in _swatchChecks)
         {
             check.Visibility = color == Note.Color ? Visibility.Visible : Visibility.Collapsed;
@@ -296,7 +298,6 @@ public sealed partial class VaultWindow : Window, INoteWindow
             BorderThickness = new Thickness(0),
             Content = new FontIcon { Glyph = _copiedId == entry.Id ? "" : "", FontSize = 14 },
         };
-        ToolTipService.SetToolTip(copy, "Copiar senha");
         AutomationProperties.SetName(copy, $"Copiar senha de {entry.Site}");
         copy.Click += (_, _) => CopyPassword(entry);
         Grid.SetColumn(copy, 1);
@@ -311,7 +312,6 @@ public sealed partial class VaultWindow : Window, INoteWindow
             Content = new FontIcon { Glyph = "", FontSize = 12 },
             Flyout = CreateRemoveConfirmation(entry),
         };
-        ToolTipService.SetToolTip(remove, "Excluir");
         AutomationProperties.SetName(remove, $"Excluir {entry.Site}");
         Grid.SetColumn(remove, 2);
 
@@ -468,7 +468,6 @@ public sealed partial class VaultWindow : Window, INoteWindow
     {
         PinIcon.Glyph = Note.IsPinned ? "" : "";
         var label = Note.IsPinned ? "Desafixar do topo" : "Fixar sempre no topo";
-        ToolTipService.SetToolTip(PinButton, label);
         AutomationProperties.SetName(PinButton, label);
     }
 

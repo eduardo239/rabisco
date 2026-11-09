@@ -57,8 +57,7 @@
                         Grid.Column="1"
                         AutomationProperties.Name="Adicionar item"
                         Click="Add_Click"
-                        Style="{StaticResource AccentButtonStyle}"
-                        ToolTipService.ToolTip="Adicionar">
+                        Style="{StaticResource AccentButtonStyle}">
                         <FontIcon FontSize="12" Glyph="&#xE710;" />
                     </Button>
                 </Grid>
@@ -95,8 +94,7 @@
             <Button
                 Grid.Column="2"
                 AutomationProperties.Name="Menu da lista"
-                Style="{StaticResource NoteHeaderButtonStyle}"
-                ToolTipService.ToolTip="Menu">
+                Style="{StaticResource NoteHeaderButtonStyle}">
                 <FontIcon FontSize="12" Glyph="&#xE712;" />
                 <Button.Flyout>
                     <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">

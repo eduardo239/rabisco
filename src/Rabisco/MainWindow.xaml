@@ -33,6 +33,11 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+                        <Rectangle
+                            Grid.ColumnSpan="2"
+                            Fill="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            RadiusX="{x:Bind theming:CardStyle.GlowRadius}"
+                            RadiusY="{x:Bind theming:CardStyle.GlowRadius}" />
 
             <AutoSuggestBox
                 x:Name="SearchBox"
@@ -44,8 +49,7 @@
             <SplitButton
                 Grid.Column="1"
                 AutomationProperties.Name="Nova nota"
-                Click="NewNoteSplit_Click"
-                ToolTipService.ToolTip="Nova nota (Ctrl+N)">
+                Click="NewNoteSplit_Click">
                 <SplitButton.KeyboardAccelerators>
                     <KeyboardAccelerator Key="N" Modifiers="Control" />
                 </SplitButton.KeyboardAccelerators>
@@ -78,8 +82,7 @@
 
             <Button
                 Grid.Column="2"
-                AutomationProperties.Name="Mais opções"
-                ToolTipService.ToolTip="Mais opções">
+                AutomationProperties.Name="Mais opções">
                 <FontIcon FontSize="14" Glyph="&#xE712;" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -88,23 +91,41 @@
                                 <FontIcon Glyph="&#xE790;" />
                             </MenuFlyoutSubItem.Icon>
                             <RadioMenuFlyoutItem
-                                x:Name="ThemeSystemItem"
+                                x:Name="ThemeForestItem"
                                 Click="Theme_Click"
                                 GroupName="Theme"
-                                Tag="Default"
-                                Text="Sistema" />
+                                Tag="Forest"
+                                Text="Floresta" />
                             <RadioMenuFlyoutItem
-                                x:Name="ThemeLightItem"
+                                x:Name="ThemeAmberItem"
                                 Click="Theme_Click"
                                 GroupName="Theme"
-                                Tag="Light"
-                                Text="Claro" />
+                                Tag="Amber"
+                                Text="Âmbar" />
                             <RadioMenuFlyoutItem
-                                x:Name="ThemeDarkItem"
+                                x:Name="ThemeGraphiteItem"
                                 Click="Theme_Click"
                                 GroupName="Theme"
-                                Tag="Dark"
-                                Text="Escuro" />
+                                Tag="Graphite"
+                                Text="Grafite" />
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeMintItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Mint"
+                                Text="Hortelã" />
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeButterItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Butter"
+                                Text="Manteiga" />
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeMistItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Mist"
+                                Text="Névoa" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="Quit_Click" Text="Sair do Rabisco">
@@ -140,7 +161,9 @@
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"
-                        CornerRadius="8">
+                        CornerRadius="{x:Bind theming:CardStyle.Radius}"
+                        PointerEntered="Card_PointerEntered"
+                        PointerExited="Card_PointerExited">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="6" />
                             <ColumnDefinition Width="*" />
@@ -160,10 +183,11 @@
                             </MenuFlyout>
                         </Grid.ContextFlyout>
 
-                        <Border Background="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}" CornerRadius="7,0,0,7" />
+                        <Border Background="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}" CornerRadius="{x:Bind theming:CardStyle.StripeRadius}" />
 
                         <Grid Grid.Column="1" Padding="12,0,12,0" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -173,16 +197,27 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Glyph="{x:Bind KindGlyph}"
-                                Visibility="{x:Bind HasKindIcon}" />
+                                Visibility="{x:Bind theming:CardStyle.KindIconVisibility(HasKindIcon)}" />
+                            <!-- Prompt do terminal (só no tema Terminal) -->
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
+                                FontFamily="{x:Bind theming:CardStyle.Font}"
+                                FontWeight="Bold"
+                                Foreground="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}"
+                                Text="$"
+                                Visibility="{x:Bind theming:CardStyle.PromptVisibility}" />
+                            <TextBlock
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                FontFamily="{x:Bind theming:CardStyle.Font}"
                                 Text="{x:Bind FirstLine, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap" />
                             <TextBlock
-                                Grid.Column="2"
+                                Grid.Column="3"
                                 VerticalAlignment="Center"
+                                FontFamily="{x:Bind theming:CardStyle.Font}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind UpdatedLabel, Mode=OneWay}" />

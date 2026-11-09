@@ -1,0 +1,86 @@
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Rabisco.Services;
+using Windows.UI;
+
+namespace Rabisco.Theming;
+
+/// <summary>
+/// Paleta do tema ativo. Cada tema define só o fundo e o texto; as demais cores (superfícies,
+/// textos secundários, traços) são misturas dessas duas.
+/// </summary>
+public static class ThemePalette
+{
+    private static (uint Background, uint Ink) Colors(AppTheme theme) => theme switch
+    {
+        AppTheme.Forest => (0x3A382F, 0xBBE6C5),
+        AppTheme.Amber => (0x313940, 0xFEB96F),
+        AppTheme.Graphite => (0x373633, 0xEDEDED),
+        AppTheme.Mint => (0xEFFFD3, 0x343A40),
+        AppTheme.Butter => (0xFFF9B7, 0x343A40),
+        _ => (0xE6E6E6, 0x343A40),
+    };
+
+    public static Color Background => Hex(Colors(AppSettings.Theme).Background);
+
+    public static Color Ink => Hex(Colors(AppSettings.Theme).Ink);
+
+    /// <summary>Fundo de cards, menus e caixas: o fundo levemente puxado para a cor do texto.</summary>
+    public static Color Surface => Mix(Background, Ink, 0.07);
+
+    public static Color InkDim => Mix(Ink, Background, 0.25);
+
+    public static Color InkFaint => Mix(Ink, Background, 0.45);
+
+
+    /// <summary>Repinta os controles do WinUI dentro de <paramref name="resources"/> com a paleta do tema.</summary>
+    public static void SetResources(ResourceDictionary resources)
+    {
+        var background = Background;
+        var ink = Ink;
+        var surface = Surface;
+
+        Brush(resources, "TextFillColorPrimaryBrush", ink);
+        Brush(resources, "TextFillColorSecondaryBrush", InkDim);
+        Brush(resources, "TextFillColorTertiaryBrush", InkFaint);
+        Brush(resources, "TextFillColorDisabledBrush", Mix(ink, background, 0.6));
+        Brush(resources, "AccentTextFillColorPrimaryBrush", ink);
+        Brush(resources, "TextOnAccentFillColorPrimaryBrush", background);
+
+        Brush(resources, "CardBackgroundFillColorDefaultBrush", surface);
+        Brush(resources, "CardStrokeColorDefaultBrush", WithAlpha(ink, 0x33));
+        Brush(resources, "DividerStrokeColorDefaultBrush", WithAlpha(ink, 0x30));
+
+        Brush(resources, "ControlFillColorDefaultBrush", surface);
+        Brush(resources, "ControlFillColorSecondaryBrush", WithAlpha(ink, 0x22));
+        Brush(resources, "ControlFillColorTertiaryBrush", WithAlpha(ink, 0x16));
+        Brush(resources, "ControlFillColorInputActiveBrush", background);
+        Brush(resources, "ControlStrokeColorDefaultBrush", WithAlpha(ink, 0x55));
+        Brush(resources, "ControlStrongStrokeColorDefaultBrush", WithAlpha(ink, 0x99));
+        Brush(resources, "SubtleFillColorSecondaryBrush", WithAlpha(ink, 0x1C));
+        Brush(resources, "SubtleFillColorTertiaryBrush", WithAlpha(ink, 0x10));
+
+        Brush(resources, "AccentFillColorDefaultBrush", ink);
+        Brush(resources, "AccentFillColorSecondaryBrush", WithAlpha(ink, 0xE6));
+        Brush(resources, "AccentFillColorTertiaryBrush", WithAlpha(ink, 0xCC));
+
+        Brush(resources, "FlyoutPresenterBackground", surface);
+        Brush(resources, "MenuFlyoutPresenterBackground", surface);
+        Brush(resources, "MenuFlyoutPresenterBorderBrush", WithAlpha(ink, 0x55));
+    }
+
+    private static void Brush(ResourceDictionary resources, string key, Color color) =>
+        resources[key] = new SolidColorBrush(color);
+
+    private static Color Mix(Color from, Color to, double amount)
+    {
+        byte Channel(byte a, byte b) => (byte)(a + (b - a) * amount);
+        return ColorHelper.FromArgb(0xFF, Channel(from.R, to.R), Channel(from.G, to.G), Channel(from.B, to.B));
+    }
+
+    private static Color WithAlpha(Color color, byte alpha) => ColorHelper.FromArgb(alpha, color.R, color.G, color.B);
+
+    private static Color Hex(uint rgb) =>
+        ColorHelper.FromArgb(0xFF, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+}

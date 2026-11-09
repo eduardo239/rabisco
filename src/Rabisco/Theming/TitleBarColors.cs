@@ -1,5 +1,6 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
+using Rabisco.Services;
 using Windows.UI;
 
 namespace Rabisco.Theming;
@@ -9,7 +10,7 @@ public static class TitleBarColors
 {
     public static void Apply(AppWindowTitleBar titleBar, bool dark)
     {
-        var foreground = dark ? Colors.White : Colors.Black;
+        var foreground = ThemePalette.Ink;
 
         titleBar.ButtonBackgroundColor = Colors.Transparent;
         titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;

@@ -38,7 +38,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
         Note = note;
         _manager = manager;
         InitializeComponent();
-        WindowTheme.Attach(this, RootGrid);
+        WindowTheme.Attach(this, RootGrid, ApplyColors);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
@@ -192,6 +192,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             var button = new Button
             {
                 Padding = new Thickness(2),
+                Tag = color,
                 Background = new SolidColorBrush(Colors.Transparent),
                 BorderThickness = new Thickness(0),
                 Content = new Border
@@ -205,7 +206,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             };
 
             var name = NotePalette.DisplayName(color);
-            ToolTipService.SetToolTip(button, name);
             AutomationProperties.SetName(button, name);
             button.Click += (_, _) => SetColor(color);
 
@@ -216,6 +216,8 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
 
     private void UpdateSwatchChecks()
     {
+        NotePalette.FilterSwatches(ColorSwatches);
+
         foreach (var (color, check) in _swatchChecks)
         {
             check.Visibility = color == Note.Color ? Visibility.Visible : Visibility.Collapsed;
@@ -281,7 +283,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             BorderThickness = new Thickness(0),
             Content = new FontIcon { Glyph = "", FontSize = 10 },
         };
-        ToolTipService.SetToolTip(remove, "Remover");
         AutomationProperties.SetName(remove, "Remover item");
         remove.Click += (_, _) => Remove(index);
         Grid.SetColumn(remove, 1);
@@ -368,7 +369,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
     {
         PinIcon.Glyph = Note.IsPinned ? "" : "";
         var label = Note.IsPinned ? "Desafixar do topo" : "Fixar sempre no topo";
-        ToolTipService.SetToolTip(PinButton, label);
         AutomationProperties.SetName(PinButton, label);
     }
 

@@ -1,6 +1,9 @@
 using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Rabisco.Models;
+using Rabisco.Services;
 using Windows.UI;
 
 namespace Rabisco.Theming;
@@ -44,6 +47,29 @@ public static class NotePalette
 
     private static readonly Dictionary<NoteColor, SolidColorBrush> AccentBrushes = new();
 
+    /// <summary>As 6 cores oferecidas no seletor (as demais seguem válidas em notas já existentes).</summary>
+    public static IReadOnlyList<NoteColor> Pickable { get; } =
+        [NoteColor.Yellow, NoteColor.Green, NoteColor.Pink, NoteColor.Purple, NoteColor.Blue, NoteColor.Gray];
+
+    /// <summary>Esconde do seletor as cores que não estão entre as 6 oferecidas.</summary>
+    public static void FilterSwatches(Panel panel)
+    {
+        foreach (var button in panel.Children.OfType<Button>())
+        {
+            if (button.Tag is not NoteColor color)
+            {
+                continue;
+            }
+
+            button.Visibility = Pickable.Contains(color) ? Visibility.Visible : Visibility.Collapsed;
+            if (button.Content is Border swatch)
+            {
+                swatch.BorderThickness = new Thickness(0);
+                swatch.CornerRadius = new CornerRadius(14);
+            }
+        }
+    }
+
     public static string DisplayName(NoteColor color) => Swatches[color].Name;
 
     public static Color Body(NoteColor color, bool dark) =>
@@ -52,15 +78,17 @@ public static class NotePalette
     public static Color Header(NoteColor color, bool dark) =>
         dark ? Swatches[color].DarkHeader : Swatches[color].LightHeader;
 
-    // Cor do texto: tinta quente em vez de preto/branco puro.
-    public static Color Ink(bool dark) => dark ? Hex(0xEFF1ED) : Hex(0x333333);
+    // Cor do texto: a do tema ativo.
+    public static Color Ink(bool dark) => ThemePalette.Ink;
+
+    private static Color Accent(NoteColor color) => Swatches[color].Accent;
 
     // Usada via x:Bind na lista de notas e no seletor de cor.
     public static SolidColorBrush AccentBrush(NoteColor color)
     {
         if (!AccentBrushes.TryGetValue(color, out var brush))
         {
-            brush = new SolidColorBrush(Swatches[color].Accent);
+            brush = new SolidColorBrush(Accent(color));
             AccentBrushes[color] = brush;
         }
 

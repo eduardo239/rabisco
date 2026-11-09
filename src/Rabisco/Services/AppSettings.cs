@@ -18,7 +18,8 @@ public static class AppSettings
     private static string _fontKey = NoteFonts.Get(Loaded.Font).Key;
     private static readonly Dictionary<string, double> FontSizes = Loaded.FontSizes ?? new();
     private static bool _spellCheck = Loaded.SpellCheck ?? true;
-    private static ElementTheme _theme = Enum.TryParse<ElementTheme>(Loaded.Theme, out var theme) ? theme : ElementTheme.Default;
+    // Valores salvos de versões antigas (System/Light/Dark/Terminal) não existem mais e caem no padrão.
+    private static AppTheme _theme = Enum.TryParse<AppTheme>(Loaded.Theme, out var theme) ? theme : AppTheme.Graphite;
 
     /// <summary>Disparado quando a fonte ativa ou o tamanho dela muda.</summary>
     public static event EventHandler? FontChanged;
@@ -29,8 +30,7 @@ public static class AppSettings
     /// <summary>Disparado quando o tema do app muda.</summary>
     public static event EventHandler? ThemeChanged;
 
-    /// <summary>Default = segue o sistema.</summary>
-    public static ElementTheme Theme
+    public static AppTheme Theme
     {
         get => _theme;
         set
