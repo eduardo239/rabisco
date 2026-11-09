@@ -83,6 +83,7 @@ public partial class App : Application
     public void Quit()
     {
         _notes?.BeginShutdown();
+        _notes?.CloseAllWindows();
         Exit();
     }
 }

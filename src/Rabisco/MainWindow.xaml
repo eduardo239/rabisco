@@ -76,6 +76,11 @@
                                 <FontIcon Glyph="&#xE72E;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewCalculator_Click" Text="Calculadora">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8EF;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                     </MenuFlyout>
                 </SplitButton.Flyout>
             </SplitButton>

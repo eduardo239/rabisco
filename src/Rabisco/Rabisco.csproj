@@ -30,6 +30,8 @@
   -->
   <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
     <SelfContained>true</SelfContained>
+    <!-- Código pré-compilado: o app abre bem mais rápido (menos trabalho do JIT na partida). -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <!-- Permite `dotnet build` / `dotnet run` sem informar -r ou -p:Platform. -->

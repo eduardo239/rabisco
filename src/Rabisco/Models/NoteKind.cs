@@ -6,5 +6,6 @@ public enum NoteKind
     Calendar,
     Checklist,
     Vault,
+    Calculator,
 }
 

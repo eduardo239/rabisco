@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Rabisco.CalculatorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Rabisco">
+
+    <!-- Mesmo princípio dos outros cartões: barra de título nativa sobreposta ao papel. -->
+    <Grid x:Name="RootGrid" Background="Transparent">
+
+        <!-- ContentControl só para a fonte escolhida valer em todo o conteúdo (Grid não tem FontFamily). -->
+        <ContentControl
+            x:Name="FontScope"
+            Margin="14,34,14,14"
+            Padding="0"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsTabStop="False">
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Expressão: dá para digitar ou usar as teclas abaixo. -->
+                <TextBox
+                    x:Name="ExpressionBox"
+                    AutomationProperties.Name="Expressão"
+                    FontSize="20"
+                    IsSpellCheckEnabled="False"
+                    KeyDown="ExpressionBox_KeyDown"
+                    MaxLength="300"
+                    PlaceholderText="0"
+                    TextChanged="ExpressionBox_TextChanged" />
+
+                <!-- Resultado ao vivo (ou o motivo do erro) -->
+                <TextBlock
+                    x:Name="ResultText"
+                    Grid.Row="1"
+                    MinHeight="36"
+                    HorizontalAlignment="Right"
+                    FontSize="28"
+                    FontWeight="SemiBold"
+                    TextTrimming="CharacterEllipsis" />
+
+                <!-- Teclado (montado no código) -->
+                <Grid
+                    x:Name="Keypad"
+                    Grid.Row="2"
+                    ColumnSpacing="6"
+                    RowSpacing="6" />
+            </Grid>
+        </ContentControl>
+
+        <!-- Barra superior: [área de arrastar] [fixar] [menu] [botão fechar do sistema] -->
+        <Grid
+            x:Name="HeaderBar"
+            Height="32"
+            VerticalAlignment="Top">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="CaptionInsetColumn" Width="46" />
+            </Grid.ColumnDefinitions>
+
+            <Grid x:Name="DragRegion" Background="Transparent" />
+
+            <Button
+                x:Name="PinButton"
+                Grid.Column="1"
+                Click="PinButton_Click"
+                Style="{StaticResource NoteHeaderButtonStyle}">
+                <FontIcon x:Name="PinIcon" FontSize="12" Glyph="&#xE718;" />
+            </Button>
+
+            <Button
+                Grid.Column="2"
+                AutomationProperties.Name="Menu da calculadora"
+                Style="{StaticResource NoteHeaderButtonStyle}">
+                <FontIcon FontSize="12" Glyph="&#xE712;" />
+                <Button.Flyout>
+                    <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">
+                        <StackPanel Width="232" Spacing="6">
+                            <Button Click="ShowList_Click" Style="{StaticResource FlyoutActionButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="14" Glyph="&#xE8FD;" />
+                                    <TextBlock Text="Lista de notas" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button
+                                x:Name="DeleteButton"
+                                Click="DeleteButton_Click"
+                                Style="{StaticResource FlyoutActionButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                                    <TextBlock Text="Excluir calculadora" />
+                                </StackPanel>
+                            </Button>
+
+                            <StackPanel
+                                x:Name="DeleteConfirmPanel"
+                                Padding="8,4,0,0"
+                                Spacing="8"
+                                Visibility="Collapsed">
+                                <TextBlock Text="Excluir esta calculadora?" TextWrapping="Wrap" />
+                                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                                    <Button Click="CancelDelete_Click" Content="Cancelar" />
+                                    <Button
+                                        Click="ConfirmDelete_Click"
+                                        Content="Excluir"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+    </Grid>
+</Window>

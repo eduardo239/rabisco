@@ -7,10 +7,25 @@
 
     <!-- A barra de título nativa fica sobreposta ao papel (sem faixa própria); o texto começa logo abaixo dela. -->
     <Grid x:Name="RootGrid" Background="Transparent">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Margem com a numeração das linhas (desenhada no código; só aparece quando ligada). -->
+        <Canvas
+            x:Name="Gutter"
+            Width="44"
+            Margin="10,30,0,14"
+            IsHitTestVisible="False"
+            SizeChanged="Gutter_SizeChanged"
+            Visibility="Collapsed" />
+
 
         <!-- RichEditBox só para colorir a sintaxe (#, -, ...); o texto salvo continua puro. -->
         <RichEditBox
             x:Name="ContentBox"
+            Grid.Column="1"
             Margin="14,30,14,14"
             Padding="4,4,4,4"
             BorderThickness="0"
@@ -37,6 +52,7 @@
         <!-- Barra superior: [+] [área de arrastar] [fixar] [menu] [botão fechar do sistema] -->
         <Grid
             x:Name="HeaderBar"
+            Grid.ColumnSpan="2"
             Height="32"
             VerticalAlignment="Top">
             <Grid.ColumnDefinitions>
@@ -118,6 +134,13 @@
                                 OffContent="Desligado"
                                 OnContent="Ligado"
                                 Toggled="SpellCheckToggle_Toggled" />
+
+                            <ToggleSwitch
+                                x:Name="LineNumbersToggle"
+                                Header="Numeração das linhas"
+                                OffContent="Desligada"
+                                OnContent="Ligada"
+                                Toggled="LineNumbersToggle_Toggled" />
 
                             <ToggleSwitch
                                 x:Name="StartupToggle"

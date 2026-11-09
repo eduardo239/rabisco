@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Rabisco.Services;
 
 namespace Rabisco.Models;
 
@@ -62,6 +63,7 @@ public sealed class Note : INotifyPropertyChanged
     {
         NoteKind.Checklist => "",
         NoteKind.Vault => "",
+        NoteKind.Calculator => "",
         _ => "",
     };
 
@@ -97,6 +99,11 @@ public sealed class Note : INotifyPropertyChanged
             if (Kind == NoteKind.Vault)
             {
                 return VaultPreview();
+            }
+
+            if (Kind == NoteKind.Calculator)
+            {
+                return CalculatorPreview();
             }
 
             // O editor do WinUI usa '\r' como quebra de linha.
@@ -147,6 +154,18 @@ public sealed class Note : INotifyPropertyChanged
     }
 
     // Progresso e os primeiros itens pendentes.
+    private string CalculatorPreview()
+    {
+        var expression = _content.Trim();
+        if (expression.Length == 0)
+        {
+            return "Calculadora vazia";
+        }
+
+        var result = ExpressionEvaluator.Evaluate(expression);
+        return result.Value is double value ? $"{expression} = {ExpressionEvaluator.Format(value)}" : expression;
+    }
+
     private string ChecklistPreview()
     {
         var items = ChecklistItems.Parse(_content);

@@ -113,6 +113,12 @@ public sealed class NoteManager
             _windows[note.Id] = checklist;
             checklist.Activate();
         }
+        else if (note.Kind == NoteKind.Calculator)
+        {
+            var calculator = new CalculatorWindow(note, this);
+            _windows[note.Id] = calculator;
+            calculator.Activate();
+        }
         else
         {
             var window = new NoteWindow(note, this);
@@ -222,6 +228,15 @@ public sealed class NoteManager
         }
 
         IsShuttingDown = true;
+    }
+
+    /// <summary>Fecha todos os cards abertos (usado ao sair do app; depois de <see cref="BeginShutdown"/>).</summary>
+    public void CloseAllWindows()
+    {
+        foreach (var window in _windows.Values.ToList())
+        {
+            window.Close();
+        }
     }
 
     public void CancelShutdown() => IsShuttingDown = false;

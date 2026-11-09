@@ -198,7 +198,7 @@ public sealed class NoteRepository
 
         // Páginas apagadas são sobrescritas com zeros: uma senha removida não sobra no arquivo.
         using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete = ON;";
+        command.CommandText = "PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL;";
         command.ExecuteNonQuery();
         return connection;
     }

@@ -7,7 +7,7 @@ namespace Rabisco.Services;
 /// <summary>Preferências globais, guardadas em settings.json ao lado do banco de notas.</summary>
 public static class AppSettings
 {
-    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null);
+    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null, bool? LineNumbers = null);
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -18,6 +18,7 @@ public static class AppSettings
     private static string _fontKey = NoteFonts.Get(Loaded.Font).Key;
     private static readonly Dictionary<string, double> FontSizes = Loaded.FontSizes ?? new();
     private static bool _spellCheck = Loaded.SpellCheck ?? true;
+    private static bool _lineNumbers = Loaded.LineNumbers ?? false;
     // Valores salvos de versões antigas (System/Light/Dark/Terminal) não existem mais e caem no padrão.
     private static AppTheme _theme = Enum.TryParse<AppTheme>(Loaded.Theme, out var theme) ? theme : AppTheme.Graphite;
 
@@ -26,6 +27,9 @@ public static class AppSettings
 
     /// <summary>Disparado quando o corretor de texto é ligado ou desligado.</summary>
     public static event EventHandler? SpellCheckChanged;
+
+    /// <summary>Disparado quando a numeração de linhas das notas é ligada ou desligada.</summary>
+    public static event EventHandler? LineNumbersChanged;
 
     /// <summary>Disparado quando o tema do app muda.</summary>
     public static event EventHandler? ThemeChanged;
@@ -59,6 +63,23 @@ public static class AppSettings
             _spellCheck = value;
             Save();
             SpellCheckChanged?.Invoke(null, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Mostra a numeração das linhas nas notas de texto.</summary>
+    public static bool LineNumbers
+    {
+        get => _lineNumbers;
+        set
+        {
+            if (_lineNumbers == value)
+            {
+                return;
+            }
+
+            _lineNumbers = value;
+            Save();
+            LineNumbersChanged?.Invoke(null, EventArgs.Empty);
         }
     }
 
@@ -115,7 +136,7 @@ public static class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString())));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString(), _lineNumbers)));
         }
         catch (IOException)
         {

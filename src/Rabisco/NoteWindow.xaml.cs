@@ -17,6 +17,7 @@ using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 using VirtualKey = Windows.System.VirtualKey;
 using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
+using Point = Windows.Foundation.Point;
 using WinRT.Interop;
 
 namespace Rabisco;
@@ -38,6 +39,9 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private bool _layoutDirty;
     private bool _highlighting;
     private bool _syncingToggles;
+    private readonly DispatcherQueueTimer _highlightTimer;
+    private bool _gutterPending;
+    private ScrollViewer? _scroller;
     private readonly Stack<(string Text, int Caret)> _undoStack = new();
     private readonly Stack<(string Text, int Caret)> _redoStack = new();
     private int _lastCaret;
@@ -67,15 +71,19 @@ public sealed partial class NoteWindow : Window, INoteWindow
 
         _contentTimer = CreateDebounceTimer(FlushContent);
         _layoutTimer = CreateDebounceTimer(FlushLayout);
+        // O realce reformata o texto todo: espera a digitação dar uma pausa em vez de rodar a cada tecla.
+        _highlightTimer = CreateDebounceTimer(Highlight, TimeSpan.FromMilliseconds(120));
 
         ContentBox.Document.SetText(TextSetOptions.None, note.Content.Replace("\r\n", "\n").Replace('\n', '\r'));
         ContentBox.PreviewKeyDown += ContentBox_PreviewKeyDown;
-        BuildFontPicker();
         ApplyFont();
         AddZoomAccelerators();
         AppSettings.FontChanged += OnFontChanged;
+        AppSettings.LineNumbersChanged += OnLineNumbersChanged;
         AppSettings.SpellCheckChanged += OnSpellCheckChanged;
         ContentBox.IsSpellCheckEnabled = AppSettings.SpellCheck;
+        ContentBox.SizeChanged += (_, _) => ScheduleGutter();
+        ApplyLineNumbers();
         UpdatePinButton();
 
         RootGrid.Loaded += OnLoaded;
@@ -101,6 +109,8 @@ public sealed partial class NoteWindow : Window, INoteWindow
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        HookScroller();
+        ScheduleGutter();
         ApplyColors();
         UpdateCaptionInset();
         ContentBox.Focus(FocusState.Programmatic);
@@ -110,6 +120,8 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private void OnClosed(object sender, WindowEventArgs args)
     {
         AppSettings.FontChanged -= OnFontChanged;
+        AppSettings.LineNumbersChanged -= OnLineNumbersChanged;
+        _highlightTimer.Stop();
         AppSettings.SpellCheckChanged -= OnSpellCheckChanged;
         FlushPendingChanges();
         _manager.OnWindowClosed(this);
@@ -173,6 +185,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         ContentBox.FontFamily = NoteFonts.Get(AppSettings.FontKey).Family;
         ContentBox.FontSize = AppSettings.GetFontSize(AppSettings.FontKey);
         SizeText.Text = ((int)ContentBox.FontSize).ToString(CultureInfo.CurrentCulture);
+        ScheduleGutter();
     }
 
     private void ChangeFontSize(double delta)
@@ -288,7 +301,8 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _lastCaret = ContentBox.Document.Selection.StartPosition;
         _contentDirty = true;
         Restart(_contentTimer);
-        Highlight();
+        Restart(_highlightTimer);
+        ScheduleGutter();
     }
 
     private void ContentBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -388,10 +402,10 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _manager.SaveLayout(Note);
     }
 
-    private DispatcherQueueTimer CreateDebounceTimer(Action action)
+    private DispatcherQueueTimer CreateDebounceTimer(Action action, TimeSpan? delay = null)
     {
         var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = SaveDelay;
+        timer.Interval = delay ?? SaveDelay;
         timer.IsRepeating = false;
         timer.Tick += (_, _) => action();
         return timer;
@@ -403,6 +417,145 @@ public sealed partial class NoteWindow : Window, INoteWindow
         timer.Start();
     }
 
+    // ---- Numeração das linhas ----
+
+    private const int MaxGutterLines = 400;
+
+    private void OnLineNumbersChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ApplyLineNumbers);
+
+    private void ApplyLineNumbers()
+    {
+        var on = AppSettings.LineNumbers;
+        Gutter.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        ContentBox.Margin = new Thickness(on ? 4 : 14, 30, 14, 14);
+        if (on)
+        {
+            HookScroller();
+        }
+
+        ScheduleGutter();
+    }
+
+    private void Gutter_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        Gutter.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+
+    // Rolar o texto precisa mover os números junto.
+    private void HookScroller()
+    {
+        if (_scroller is not null)
+        {
+            return;
+        }
+
+        ContentBox.ApplyTemplate();
+        _scroller = FindScrollViewer(ContentBox);
+        if (_scroller is not null)
+        {
+            _scroller.ViewChanged += (_, _) => ScheduleGutter();
+        }
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ScrollViewer viewer)
+            {
+                return viewer;
+            }
+
+            if (FindScrollViewer(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    // Vários eventos seguidos (texto, rolagem, tamanho) viram uma única repintura.
+    private void ScheduleGutter()
+    {
+        if (_gutterPending || !AppSettings.LineNumbers)
+        {
+            return;
+        }
+
+        _gutterPending = true;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, UpdateGutter);
+    }
+
+    // Um número por parágrafo, na altura onde ele começa: acompanha as linhas quebradas pelo texto longo.
+    // Só os parágrafos visíveis são medidos.
+    private void UpdateGutter()
+    {
+        _gutterPending = false;
+        Gutter.Children.Clear();
+        if (!AppSettings.LineNumbers || ContentBox.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var document = ContentBox.Document;
+        document.GetText(TextGetOptions.None, out var text);
+
+        var starts = new List<int> { 0 };
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\r' && i + 1 < text.Length)
+            {
+                starts.Add(i + 1);
+            }
+        }
+
+        var height = ContentBox.ActualHeight;
+        var top = document.GetRangeFromPoint(new Point(ContentBox.Padding.Left + 4, 2), PointOptions.ClientCoordinates).StartPosition;
+        var bottom = document.GetRangeFromPoint(new Point(ContentBox.Padding.Left + 4, Math.Max(height - 2, 3)), PointOptions.ClientCoordinates).StartPosition;
+        var first = ParagraphAt(starts, top);
+        var last = Math.Min(ParagraphAt(starts, bottom), first + MaxGutterLines);
+
+        var foreground = new SolidColorBrush(ThemePalette.InkFaint);
+        for (var paragraph = first; paragraph <= last; paragraph++)
+        {
+            document.GetRange(starts[paragraph], starts[paragraph])
+                .GetRect(PointOptions.ClientCoordinates | PointOptions.Start, out var rect, out _);
+            if (rect.Height <= 0 || rect.Y + rect.Height < 0 || rect.Y > height)
+            {
+                continue;
+            }
+
+            var label = new TextBlock
+            {
+                Text = (paragraph + 1).ToString(CultureInfo.CurrentCulture),
+                Width = Gutter.Width - 6,
+                TextAlignment = TextAlignment.Right,
+                FontFamily = ContentBox.FontFamily,
+                FontSize = ContentBox.FontSize * 0.85,
+                LineHeight = rect.Height,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                Foreground = foreground,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetTop(label, rect.Y);
+            Gutter.Children.Add(label);
+        }
+    }
+
+    private static int ParagraphAt(List<int> starts, int position)
+    {
+        var index = starts.BinarySearch(position);
+        return Math.Clamp(index < 0 ? ~index - 1 : index, 0, starts.Count - 1);
+    }
+
+    private void LineNumbersToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingToggles)
+        {
+            AppSettings.LineNumbers = LineNumbersToggle.IsOn;
+        }
+    }
+
     // ---- Cores ----
 
     private void ApplyColors()
@@ -412,6 +565,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         ContentBox.Foreground = new SolidColorBrush(ThemePalette.Ink);
         Highlight();
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
+        ScheduleGutter();
     }
 
     // ---- Barra superior e menu ----
@@ -440,7 +594,13 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private void MoreFlyout_Opening(object sender, object e)
     {
         _syncingToggles = true;
+        if (FontPicker.Items.Count == 0)
+        {
+            BuildFontPicker();
+        }
+
         SpellCheckToggle.IsOn = AppSettings.SpellCheck;
+        LineNumbersToggle.IsOn = AppSettings.LineNumbers;
         StartupToggle.IsOn = StartupRegistration.IsEnabled;
         _syncingToggles = false;
         DeleteButton.Visibility = Visibility.Visible;

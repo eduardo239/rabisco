@@ -120,6 +120,8 @@ public sealed partial class MainWindow : Window
 
     private void NewVault_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Vault);
 
+    private void NewCalculator_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Calculator);
+
     private void NewChecklist_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Checklist);
 
     /// <summary>Notificação do Windows para os eventos marcados para hoje.</summary>
