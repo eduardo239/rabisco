@@ -198,7 +198,7 @@
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Glyph="{x:Bind KindGlyph}"
                                 Visibility="{x:Bind theming:CardStyle.KindIconVisibility(HasKindIcon)}" />
-                            <!-- Prompt do terminal (só no tema Terminal) -->
+                            
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
@@ -211,6 +211,7 @@
                                 Grid.Column="2"
                                 VerticalAlignment="Center"
                                 FontFamily="{x:Bind theming:CardStyle.Font}"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 Text="{x:Bind FirstLine, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="NoWrap" />

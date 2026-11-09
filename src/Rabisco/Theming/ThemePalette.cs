@@ -68,6 +68,28 @@ public static class ThemePalette
         Brush(resources, "AccentFillColorSecondaryBrush", WithAlpha(ink, 0xE6));
         Brush(resources, "AccentFillColorTertiaryBrush", WithAlpha(ink, 0xCC));
 
+        // Os controles trocam a cor do texto em hover/clique/seleção/foco com recursos próprios
+        // (que apontam para o branco/preto do tema do sistema): fixa todos na cor do tema.
+        string[] states = ["", "PointerOver", "Pressed", "Selected", "SelectedPointerOver", "SelectedPressed", "Focused"];
+        foreach (var control in new[]
+        {
+            "ListViewItem", "ListBoxItem", "ComboBoxItem", "MenuFlyoutItem", "MenuFlyoutSubItem", "ToggleMenuFlyoutItem",
+            "RadioMenuFlyoutItem", "Button", "ToggleButton", "RepeatButton", "SplitButton", "CheckBox", "RadioButton",
+            "TextControl", "ComboBox", "AutoSuggestBoxSuggestionsList",
+        })
+        {
+            foreach (var state in states)
+            {
+                Brush(resources, control + "Foreground" + state, ink);
+            }
+        }
+
+        // Botão de destaque: texto na cor do fundo, sobre o preenchimento na cor do texto.
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            Brush(resources, "AccentButtonForeground" + state, background);
+        }
+
         Brush(resources, "FlyoutPresenterBackground", surface);
         Brush(resources, "MenuFlyoutPresenterBackground", surface);
         Brush(resources, "MenuFlyoutPresenterBorderBrush", WithAlpha(ink, 0x55));
