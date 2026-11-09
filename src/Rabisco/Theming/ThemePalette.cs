@@ -29,6 +29,9 @@ public static class ThemePalette
     /// <summary>Fundo de cards, menus e caixas: o fundo levemente puxado para a cor do texto.</summary>
     public static Color Surface => Mix(Background, Ink, 0.07);
 
+    /// <summary>Cor de destaque dos cards (faixa lateral, brilho): a cor do texto do tema. Lido via x:Bind.</summary>
+    public static SolidColorBrush AccentBrush => new(Ink);
+
     public static Color InkDim => Mix(Ink, Background, 0.25);
 
     public static Color InkFaint => Mix(Ink, Background, 0.45);

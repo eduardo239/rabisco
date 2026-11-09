@@ -75,14 +75,6 @@
                 <Button.Flyout>
                     <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="232" Spacing="6">
-                            <VariableSizedWrapGrid
-                                x:Name="ColorSwatches"
-                                HorizontalAlignment="Center"
-                                ItemHeight="36"
-                                ItemWidth="36"
-                                MaximumRowsOrColumns="6"
-                                Orientation="Horizontal" />
-
                             <ComboBox
                                 x:Name="FontPicker"
                                 HorizontalAlignment="Stretch"

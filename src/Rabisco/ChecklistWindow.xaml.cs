@@ -28,7 +28,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
     private readonly NoteManager _manager;
     private readonly nint _hwnd;
     private readonly DispatcherQueueTimer _layoutTimer;
-    private readonly Dictionary<NoteColor, FontIcon> _swatchChecks = new();
     private readonly List<ChecklistItem> _items;
     private Brush _ink = new SolidColorBrush(Colors.Black);
     private bool _layoutDirty;
@@ -60,7 +59,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
         _layoutTimer.IsRepeating = false;
         _layoutTimer.Tick += (_, _) => FlushLayout();
 
-        BuildColorPicker();
         ApplyFont();
         UpdatePinButton();
         AddBox.IsSpellCheckEnabled = AppSettings.SpellCheck;
@@ -173,62 +171,12 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        _ink = new SolidColorBrush(NotePalette.Ink(dark));
-        RootGrid.Background = new SolidColorBrush(NotePalette.Body(Note.Color, dark));
-        Progress.Foreground = NotePalette.AccentBrush(Note.Color);
+        _ink = new SolidColorBrush(ThemePalette.Ink);
+        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
+        Progress.Foreground = new SolidColorBrush(ThemePalette.Ink);
         ProgressText.Foreground = _ink;
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
-        UpdateSwatchChecks();
         Render();
-    }
-
-    private void BuildColorPicker()
-    {
-        var checkBrush = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x1F, 0x1F, 0x1F));
-
-        foreach (var color in Enum.GetValues<NoteColor>())
-        {
-            var check = new FontIcon { Glyph = "", FontSize = 12, Foreground = checkBrush };
-            var button = new Button
-            {
-                Padding = new Thickness(2),
-                Tag = color,
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Content = new Border
-                {
-                    Width = 28,
-                    Height = 28,
-                    CornerRadius = new CornerRadius(14),
-                    Background = NotePalette.AccentBrush(color),
-                    Child = check,
-                },
-            };
-
-            var name = NotePalette.DisplayName(color);
-            AutomationProperties.SetName(button, name);
-            button.Click += (_, _) => SetColor(color);
-
-            _swatchChecks[color] = check;
-            ColorSwatches.Children.Add(button);
-        }
-    }
-
-    private void UpdateSwatchChecks()
-    {
-        NotePalette.FilterSwatches(ColorSwatches);
-
-        foreach (var (color, check) in _swatchChecks)
-        {
-            check.Visibility = color == Note.Color ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    private void SetColor(NoteColor color)
-    {
-        Note.Color = color;
-        ApplyColors();
-        _manager.SaveContent(Note);
     }
 
     // ---- Itens ----
@@ -377,7 +325,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
         DeleteButton.Visibility = Visibility.Visible;
         DeleteConfirmPanel.Visibility = Visibility.Collapsed;
         ClearDoneButton.IsEnabled = _items.Any(i => i.Done);
-        UpdateSwatchChecks();
     }
 
     private void ShowList_Click(object sender, RoutedEventArgs e)

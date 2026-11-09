@@ -183,7 +183,7 @@
                             </MenuFlyout>
                         </Grid.ContextFlyout>
 
-                        <Border Background="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}" CornerRadius="{x:Bind theming:CardStyle.StripeRadius}" />
+                        <Border Background="{x:Bind theming:ThemePalette.AccentBrush}" CornerRadius="{x:Bind theming:CardStyle.StripeRadius}" />
 
                         <Grid Grid.Column="1" Padding="12,0,12,0" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -204,7 +204,7 @@
                                 VerticalAlignment="Center"
                                 FontFamily="{x:Bind theming:CardStyle.Font}"
                                 FontWeight="Bold"
-                                Foreground="{x:Bind theming:NotePalette.AccentBrush(Color), Mode=OneWay}"
+                                Foreground="{x:Bind theming:ThemePalette.AccentBrush}"
                                 Text="$"
                                 Visibility="{x:Bind theming:CardStyle.PromptVisibility}" />
                             <TextBlock

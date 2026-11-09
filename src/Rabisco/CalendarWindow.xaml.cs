@@ -31,7 +31,6 @@ public sealed partial class CalendarWindow : Window, INoteWindow
     private readonly nint _hwnd;
     private readonly DispatcherQueueTimer _layoutTimer;
     private readonly DispatcherQueueTimer _dayTimer;
-    private readonly Dictionary<NoteColor, FontIcon> _swatchChecks = new();
     private readonly List<CalendarEvent> _events;
     private DateOnly _today = Today();
     private DateOnly _selected = Today();
@@ -81,7 +80,6 @@ public sealed partial class CalendarWindow : Window, INoteWindow
         };
         _dayTimer.Start();
 
-        BuildColorPicker();
         ApplyFont();
         UpdatePinButton();
         AppSettings.FontChanged += OnFontChanged;
@@ -192,61 +190,11 @@ public sealed partial class CalendarWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        _ink = new SolidColorBrush(NotePalette.Ink(dark));
+        _ink = new SolidColorBrush(ThemePalette.Ink);
         _marker = new SolidColorBrush(ColorHelper.FromArgb(0xFF, dark ? (byte)0xF0 : (byte)0xB5, dark ? (byte)0xB8 : (byte)0x65, dark ? (byte)0x66 : (byte)0x1D));
-        RootGrid.Background = new SolidColorBrush(NotePalette.Body(Note.Color, dark));
+        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
-        UpdateSwatchChecks();
         Render();
-    }
-
-    private void BuildColorPicker()
-    {
-        var checkBrush = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x1F, 0x1F, 0x1F));
-
-        foreach (var color in Enum.GetValues<NoteColor>())
-        {
-            var check = new FontIcon { Glyph = "", FontSize = 12, Foreground = checkBrush };
-            var button = new Button
-            {
-                Padding = new Thickness(2),
-                Tag = color,
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Content = new Border
-                {
-                    Width = 28,
-                    Height = 28,
-                    CornerRadius = new CornerRadius(14),
-                    Background = NotePalette.AccentBrush(color),
-                    Child = check,
-                },
-            };
-
-            var name = NotePalette.DisplayName(color);
-            AutomationProperties.SetName(button, name);
-            button.Click += (_, _) => SetColor(color);
-
-            _swatchChecks[color] = check;
-            ColorSwatches.Children.Add(button);
-        }
-    }
-
-    private void UpdateSwatchChecks()
-    {
-        NotePalette.FilterSwatches(ColorSwatches);
-
-        foreach (var (color, check) in _swatchChecks)
-        {
-            check.Visibility = color == Note.Color ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    private void SetColor(NoteColor color)
-    {
-        Note.Color = color;
-        ApplyColors();
-        _manager.SaveContent(Note);
     }
 
     // ---- Calendário ----
@@ -322,7 +270,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
             Text = date.Day.ToString(CultureInfo.CurrentCulture),
             FontSize = 12,
             // O destaque de hoje usa a cor do cartão, então o número precisa de tinta escura fixa.
-            Foreground = isToday ? new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x1F, 0x1F, 0x1F)) : _ink,
+            Foreground = isToday ? new SolidColorBrush(ThemePalette.Background) : _ink,
             FontWeight = hasEvent ? FontWeights.Bold : FontWeights.Normal,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -333,7 +281,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
             Width = 24,
             Height = 24,
             CornerRadius = new CornerRadius(12),
-            Background = isToday ? NotePalette.AccentBrush(Note.Color) : null,
+            Background = isToday ? new SolidColorBrush(ThemePalette.Ink) : null,
             BorderBrush = _ink,
             BorderThickness = new Thickness(date == _selected ? 1.5 : 0),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -539,7 +487,6 @@ public sealed partial class CalendarWindow : Window, INoteWindow
     {
         DeleteButton.Visibility = Visibility.Visible;
         DeleteConfirmPanel.Visibility = Visibility.Collapsed;
-        UpdateSwatchChecks();
     }
 
     private void ShowList_Click(object sender, RoutedEventArgs e)

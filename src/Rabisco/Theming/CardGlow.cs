@@ -41,11 +41,7 @@ public static class CardGlow
         var state = States.GetValue(host, Create);
         state.Visual.Size = new Vector2((float)host.ActualWidth, (float)host.ActualHeight);
         state.Shadow.Mask = host.GetAlphaMask();
-
-        if (card.DataContext is Note note)
-        {
-            state.Shadow.Color = NotePalette.AccentBrush(note.Color).Color;
-        }
+        state.Shadow.Color = ThemePalette.Ink;
 
         var compositor = state.Visual.Compositor;
         var animation = compositor.CreateScalarKeyFrameAnimation();

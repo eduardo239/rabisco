@@ -33,7 +33,6 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private readonly nint _hwnd;
     private readonly DispatcherQueueTimer _contentTimer;
     private readonly DispatcherQueueTimer _layoutTimer;
-    private readonly Dictionary<NoteColor, FontIcon> _swatchChecks = new();
     private bool _syncingFontPicker;
     private bool _contentDirty;
     private bool _layoutDirty;
@@ -71,7 +70,6 @@ public sealed partial class NoteWindow : Window, INoteWindow
 
         ContentBox.Document.SetText(TextSetOptions.None, note.Content.Replace("\r\n", "\n").Replace('\n', '\r'));
         ContentBox.PreviewKeyDown += ContentBox_PreviewKeyDown;
-        BuildColorPicker();
         BuildFontPicker();
         ApplyFont();
         AddZoomAccelerators();
@@ -342,7 +340,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _highlighting = true;
         try
         {
-            NoteHighlighter.Apply(ContentBox.Document, NotePalette.Ink(RootGrid.ActualTheme == ElementTheme.Dark), RootGrid.ActualTheme == ElementTheme.Dark);
+            NoteHighlighter.Apply(ContentBox.Document, ThemePalette.Ink, RootGrid.ActualTheme == ElementTheme.Dark);
         }
         finally
         {
@@ -410,61 +408,10 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        RootGrid.Background = new SolidColorBrush(NotePalette.Body(Note.Color, dark));
-        ContentBox.Foreground = new SolidColorBrush(NotePalette.Ink(dark));
+        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
+        ContentBox.Foreground = new SolidColorBrush(ThemePalette.Ink);
         Highlight();
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
-        UpdateSwatchChecks();
-    }
-
-    private void BuildColorPicker()
-    {
-        var checkBrush = new SolidColorBrush(ColorHelper.FromArgb(0xFF, 0x1F, 0x1F, 0x1F));
-
-        foreach (var color in Enum.GetValues<NoteColor>())
-        {
-            var check = new FontIcon { Glyph = "", FontSize = 12, Foreground = checkBrush };
-            var button = new Button
-            {
-                Padding = new Thickness(2),
-                Tag = color,
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Content = new Border
-                {
-                    Width = 28,
-                    Height = 28,
-                    CornerRadius = new CornerRadius(14),
-                    Background = NotePalette.AccentBrush(color),
-                    Child = check,
-                },
-            };
-
-            var name = NotePalette.DisplayName(color);
-            AutomationProperties.SetName(button, name);
-            button.Click += (_, _) => SetColor(color);
-
-            _swatchChecks[color] = check;
-            ColorSwatches.Children.Add(button);
-        }
-    }
-
-    private void UpdateSwatchChecks()
-    {
-        NotePalette.FilterSwatches(ColorSwatches);
-
-        foreach (var (color, check) in _swatchChecks)
-        {
-            check.Visibility = color == Note.Color ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    private void SetColor(NoteColor color)
-    {
-        Note.Color = color;
-        ApplyColors();
-        _contentDirty = true;
-        FlushContent();
     }
 
     // ---- Barra superior e menu ----
@@ -498,7 +445,6 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _syncingToggles = false;
         DeleteButton.Visibility = Visibility.Visible;
         DeleteConfirmPanel.Visibility = Visibility.Collapsed;
-        UpdateSwatchChecks();
     }
 
     private void SpellCheckToggle_Toggled(object sender, RoutedEventArgs e)

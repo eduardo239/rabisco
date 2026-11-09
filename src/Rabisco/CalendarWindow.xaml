@@ -124,16 +124,6 @@
                 <Button.Flyout>
                     <Flyout x:Name="MoreFlyout" Opening="MoreFlyout_Opening" Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="232" Spacing="6">
-                            <VariableSizedWrapGrid
-                                x:Name="ColorSwatches"
-                                HorizontalAlignment="Center"
-                                ItemHeight="36"
-                                ItemWidth="36"
-                                MaximumRowsOrColumns="6"
-                                Orientation="Horizontal" />
-
-                            <Border Height="1" Margin="0,4" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
                             <Button Click="ShowList_Click" Style="{StaticResource FlyoutActionButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <FontIcon FontSize="14" Glyph="&#xE8FD;" />
