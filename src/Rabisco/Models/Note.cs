@@ -64,6 +64,10 @@ public sealed class Note : INotifyPropertyChanged
         NoteKind.Checklist => "",
         NoteKind.Vault => "",
         NoteKind.Calculator => "",
+        NoteKind.Image => "",
+        NoteKind.Timer => "",
+        NoteKind.Clock => "",
+        NoteKind.Counter => "",
         _ => "",
     };
 
@@ -80,7 +84,8 @@ public sealed class Note : INotifyPropertyChanged
     public int Width { get; set; }
     public int Height { get; set; }
 
-    public bool IsEmpty => string.IsNullOrWhiteSpace(_content);
+    // Relógio, contador e timer não têm texto, mas não são "vazios": não podem ser descartados ao fechar.
+    public bool IsEmpty => Kind is not (NoteKind.Clock or NoteKind.Counter or NoteKind.Timer) && string.IsNullOrWhiteSpace(_content);
 
     public string Preview
     {
@@ -104,6 +109,21 @@ public sealed class Note : INotifyPropertyChanged
             if (Kind == NoteKind.Calculator)
             {
                 return CalculatorPreview();
+            }
+
+            switch (Kind)
+            {
+                case NoteKind.Image:
+                    var image = ImageCardData.Parse(_content);
+                    return image.Name.Length > 0 ? image.Name : image.File.Length == 0 ? "Sem imagem" : "Imagem";
+                case NoteKind.Clock:
+                    return "Relógio";
+                case NoteKind.Counter:
+                    return long.TryParse(_content, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+                        ? $"Contador: {count.ToString("N0", CultureInfo.CurrentCulture)}"
+                        : "Contador: 0";
+                case NoteKind.Timer:
+                    return TimerPreview();
             }
 
             // O editor do WinUI usa '\r' como quebra de linha.
@@ -154,6 +174,18 @@ public sealed class Note : INotifyPropertyChanged
     }
 
     // Progresso e os primeiros itens pendentes.
+    private string TimerPreview()
+    {
+        var state = TimerState.Parse(_content);
+        if (state.Finished)
+        {
+            return "Timer: tempo esgotado";
+        }
+
+        var remaining = TimerState.Format(state.RemainingAt(DateTimeOffset.UtcNow));
+        return state.IsRunning ? $"Timer em andamento: {remaining}" : $"Timer: {remaining}";
+    }
+
     private string CalculatorPreview()
     {
         var expression = _content.Trim();

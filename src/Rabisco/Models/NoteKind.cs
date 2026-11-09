@@ -7,5 +7,9 @@ public enum NoteKind
     Checklist,
     Vault,
     Calculator,
+    Image,
+    Timer,
+    Clock,
+    Counter,
 }
 

@@ -120,9 +120,20 @@ public sealed partial class MainWindow : Window
 
     private void NewVault_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Vault);
 
+    private void NewImage_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Image);
+
+    private void NewTimer_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Timer);
+
+    private void NewClock_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Clock);
+
+    private void NewCounter_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Counter);
+
     private void NewCalculator_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Calculator);
 
     private void NewChecklist_Click(object sender, RoutedEventArgs e) => _manager.Create(kind: NoteKind.Checklist);
+
+    /// <summary>Notificação do Windows genérica (ex.: timer finalizado).</summary>
+    public void ShowNotification(string title, string message) => _tray.ShowBalloon(title, message);
 
     /// <summary>Notificação do Windows para os eventos marcados para hoje.</summary>
     public void ShowReminder(IReadOnlyList<CalendarEvent> events)

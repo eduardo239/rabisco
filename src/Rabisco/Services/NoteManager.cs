@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using System.Collections.ObjectModel;
 using Rabisco.Data;
 using Rabisco.Models;
@@ -32,6 +33,9 @@ public sealed class NoteManager
     public bool IsShuttingDown { get; private set; }
 
     public event EventHandler? AllNotesClosed;
+
+    /// <summary>Pedido de notificação do Windows (título, mensagem), por exemplo quando um timer termina.</summary>
+    public event Action<string, string>? NotificationRequested;
 
     /// <summary>Disparado quando há eventos de calendário marcados para hoje que ainda não foram avisados.</summary>
     public event Action<IReadOnlyList<CalendarEvent>>? RemindersDue;
@@ -95,36 +99,21 @@ public sealed class NoteManager
         note.IsOpen = true;
         _repository.Upsert(note);
 
-        if (note.Kind == NoteKind.Calendar)
+        Window window = note.Kind switch
         {
-            var calendar = new CalendarWindow(note, this);
-            _windows[note.Id] = calendar;
-            calendar.Activate();
-        }
-        else if (note.Kind == NoteKind.Vault)
-        {
-            var vault = new VaultWindow(note, this);
-            _windows[note.Id] = vault;
-            vault.Activate();
-        }
-        else if (note.Kind == NoteKind.Checklist)
-        {
-            var checklist = new ChecklistWindow(note, this);
-            _windows[note.Id] = checklist;
-            checklist.Activate();
-        }
-        else if (note.Kind == NoteKind.Calculator)
-        {
-            var calculator = new CalculatorWindow(note, this);
-            _windows[note.Id] = calculator;
-            calculator.Activate();
-        }
-        else
-        {
-            var window = new NoteWindow(note, this);
-            _windows[note.Id] = window;
-            window.Activate();
-        }
+            NoteKind.Calendar => new CalendarWindow(note, this),
+            NoteKind.Vault => new VaultWindow(note, this),
+            NoteKind.Checklist => new ChecklistWindow(note, this),
+            NoteKind.Calculator => new CalculatorWindow(note, this),
+            NoteKind.Image => new ImageWindow(note, this),
+            NoteKind.Timer => new TimerWindow(note, this),
+            NoteKind.Clock => new ClockWindow(note, this),
+            NoteKind.Counter => new CounterWindow(note, this),
+            _ => new NoteWindow(note, this),
+        };
+
+        _windows[note.Id] = (INoteWindow)window;
+        window.Activate();
     }
 
     /// <summary>Avisa dos eventos de hoje de todos os calendários ainda não verificados no dia.</summary>
@@ -143,6 +132,24 @@ public sealed class NoteManager
         if (due.Count > 0)
         {
             RemindersDue?.Invoke(due);
+        }
+    }
+
+    /// <summary>Finaliza os timers cujo tempo acabou e avisa. Vale para cartões abertos ou fechados.</summary>
+    public void CheckTimers()
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var note in Notes.Where(n => n.Kind == NoteKind.Timer).ToList())
+        {
+            var state = TimerState.Parse(note.Content);
+            if (state.EndsAt is not { } end || end > now)
+            {
+                continue;
+            }
+
+            note.Content = state.Complete().Serialize();
+            SaveLayout(note);
+            NotificationRequested?.Invoke("Timer finalizado", $"O timer de {TimerState.Format(state.DurationSeconds)} chegou ao fim.");
         }
     }
 
@@ -198,6 +205,11 @@ public sealed class NoteManager
 
     public void Delete(Note note)
     {
+        if (note.Kind == NoteKind.Image)
+        {
+            ImageStore.Delete(ImageCardData.Parse(note.Content).File);
+        }
+
         if (note.Kind == NoteKind.Vault)
         {
             foreach (var entry in VaultEntries.Parse(note.Content))

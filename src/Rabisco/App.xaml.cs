@@ -19,6 +19,7 @@ public partial class App : Application
     private NoteManager? _notes;
     private MainWindow? _mainWindow;
     private DispatcherQueueTimer? _reminderTimer;
+    private DispatcherQueueTimer? _timerCheck;
 
     public App()
     {
@@ -65,6 +66,14 @@ public partial class App : Application
     private void StartReminders()
     {
         _notes!.RemindersDue += events => _mainWindow?.ShowReminder(events);
+        _notes.NotificationRequested += (title, message) => _mainWindow?.ShowNotification(title, message);
+
+        // Timers terminam mesmo com o cartão fechado: a checagem fica aqui, não na janela.
+        _timerCheck = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _timerCheck.Interval = TimeSpan.FromSeconds(1);
+        _timerCheck.IsRepeating = true;
+        _timerCheck.Tick += (_, _) => _notes.CheckTimers();
+        _timerCheck.Start();
 
         _reminderTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _reminderTimer.Interval = TimeSpan.FromSeconds(5);

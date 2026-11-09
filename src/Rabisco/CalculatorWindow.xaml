@@ -27,7 +27,7 @@
                 <TextBox
                     x:Name="ExpressionBox"
                     AutomationProperties.Name="Expressão"
-                    FontSize="20"
+                    FontSize="16"
                     IsSpellCheckEnabled="False"
                     KeyDown="ExpressionBox_KeyDown"
                     MaxLength="300"
@@ -40,7 +40,7 @@
                     Grid.Row="1"
                     MinHeight="36"
                     HorizontalAlignment="Right"
-                    FontSize="28"
+                    FontSize="22"
                     FontWeight="SemiBold"
                     TextTrimming="CharacterEllipsis" />
 

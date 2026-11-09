@@ -81,6 +81,26 @@
                                 <FontIcon Glyph="&#xE8EF;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewImage_Click" Text="Imagem">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE91B;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewTimer_Click" Text="Timer">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE916;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewClock_Click" Text="Relógio">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE121;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="NewCounter_Click" Text="Contador">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE710;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                     </MenuFlyout>
                 </SplitButton.Flyout>
             </SplitButton>

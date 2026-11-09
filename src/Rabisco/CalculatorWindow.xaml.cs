@@ -20,7 +20,7 @@ namespace Rabisco;
 public sealed partial class CalculatorWindow : Window, INoteWindow
 {
     private const int DefaultWidth = 300;
-    private const int DefaultHeight = 430;
+    private const int DefaultHeight = 380;
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(400);
 
     // (rótulo, texto inserido, ação especial). Linha a linha, 4 colunas.
@@ -59,6 +59,7 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
         {
             presenter.IsMinimizable = false;
             presenter.IsMaximizable = false;
+            presenter.IsResizable = false;
             presenter.IsAlwaysOnTop = note.IsPinned;
         }
 
@@ -121,8 +122,9 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
     private void RestoreBounds()
     {
         var scale = NativeMethods.GetDpiForWindow(_hwnd) / 96.0;
-        var width = Note.Width > 0 ? Note.Width : (int)(DefaultWidth * scale);
-        var height = Note.Height > 0 ? Note.Height : (int)(DefaultHeight * scale);
+        // Tamanho fixo: ignora tamanhos salvos de quando a calculadora ainda era redimensionável.
+        var width = (int)(DefaultWidth * scale);
+        var height = (int)(DefaultHeight * scale);
 
         if (Note.X is int x && Note.Y is int y)
         {
@@ -213,7 +215,7 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
                 var button = new Button
                 {
                     Content = label,
-                    FontSize = 18,
+                    FontSize = 15,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     VerticalAlignment = VerticalAlignment.Stretch,
                     Style = action == Special.Equals ? (Style)Application.Current.Resources["AccentButtonStyle"] : null,
@@ -337,13 +339,13 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
     private void UpdatePreview()
     {
         var result = ExpressionEvaluator.Evaluate(ExpressionBox.Text);
-        ResultText.FontSize = 28;
+        ResultText.FontSize = 22;
         ResultText.Text = result.Value is double value ? "= " + ExpressionEvaluator.Format(value) : string.Empty;
     }
 
     private void ShowError(string? message)
     {
-        ResultText.FontSize = 14;
+        ResultText.FontSize = 12;
         ResultText.Text = message ?? "Expressão inválida";
     }
 
