@@ -315,7 +315,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
 
     private void UpdatePinButton()
     {
-        PinIcon.Glyph = Note.IsPinned ? "" : "";
+        PinIcon.Glyph = Note.IsPinned ? "" : "";
         var label = Note.IsPinned ? "Desafixar do topo" : "Fixar sempre no topo";
         AutomationProperties.SetName(PinButton, label);
     }

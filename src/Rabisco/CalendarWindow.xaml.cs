@@ -478,7 +478,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
 
     private void UpdatePinButton()
     {
-        PinIcon.Glyph = Note.IsPinned ? "" : "";
+        PinIcon.Glyph = Note.IsPinned ? "" : "";
         var label = Note.IsPinned ? "Desafixar do topo" : "Fixar sempre no topo";
         AutomationProperties.SetName(PinButton, label);
     }
