@@ -10,21 +10,38 @@ namespace Rabisco.Theming;
 /// Paleta do tema ativo. Cada tema define só o fundo e o texto; as demais cores (superfícies,
 /// textos secundários, traços) são misturas dessas duas.
 /// </summary>
+public sealed record SyntaxColors(Color Comment, Color Keyword, Color Function, Color String, Color Punctuation);
+
 public static class ThemePalette
 {
     private static (uint Background, uint Ink) Colors(AppTheme theme) => theme switch
     {
-        AppTheme.Forest => (0x3A382F, 0xBBE6C5),
-        AppTheme.Amber => (0x313940, 0xFEB96F),
-        AppTheme.Graphite => (0x373633, 0xEDEDED),
-        AppTheme.Mint => (0xEFFFD3, 0x343A40),
-        AppTheme.Butter => (0xFFF9B7, 0x343A40),
-        _ => (0xE6E6E6, 0x343A40),
+        // Rosa: ameixa escura com texto rosa-claro.
+        AppTheme.CrtRose => (0x1E1520, 0xF5DCE8),
+        // Clássico: quase preto quente com texto creme.
+        _ => (0x1C1A19, 0xE8DCC4),
     };
 
     public static Color Background => Hex(Colors(AppSettings.Theme).Background);
 
     public static Color Ink => Hex(Colors(AppSettings.Theme).Ink);
+
+    /// <summary>Cores do destaque de código nas notas.</summary>
+    public static SyntaxColors Syntax => AppSettings.Theme switch
+    {
+        AppTheme.CrtRose => new(
+            Comment: Hex(0xA98BA6),     // malva acinzentado
+            Keyword: Hex(0xFF4FA0),     // rosa choque
+            Function: Hex(0xC9A0FF),    // lilás
+            String: Hex(0xFFC9A3),      // pêssego
+            Punctuation: Hex(0x7FD8D0)),// água-marinha suave
+        _ => new(
+            Comment: Hex(0x8FA37E),
+            Keyword: Hex(0xFF5A3C),
+            Function: Hex(0xFFA040),
+            String: Hex(0xF2DC6E),
+            Punctuation: Hex(0x3FBF9A)),
+    };
 
     /// <summary>Fundo de cards, menus e caixas: o fundo levemente puxado para a cor do texto.</summary>
     public static Color Surface => Mix(Background, Ink, 0.07);

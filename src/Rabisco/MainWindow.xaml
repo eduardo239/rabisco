@@ -116,41 +116,17 @@
                                 <FontIcon Glyph="&#xE790;" />
                             </MenuFlyoutSubItem.Icon>
                             <RadioMenuFlyoutItem
-                                x:Name="ThemeForestItem"
+                                x:Name="ThemeCrtItem"
                                 Click="Theme_Click"
                                 GroupName="Theme"
-                                Tag="Forest"
-                                Text="Floresta" />
+                                Tag="Crt"
+                                Text="CRT" />
                             <RadioMenuFlyoutItem
-                                x:Name="ThemeAmberItem"
+                                x:Name="ThemeCrtRoseItem"
                                 Click="Theme_Click"
                                 GroupName="Theme"
-                                Tag="Amber"
-                                Text="Âmbar" />
-                            <RadioMenuFlyoutItem
-                                x:Name="ThemeGraphiteItem"
-                                Click="Theme_Click"
-                                GroupName="Theme"
-                                Tag="Graphite"
-                                Text="Grafite" />
-                            <RadioMenuFlyoutItem
-                                x:Name="ThemeMintItem"
-                                Click="Theme_Click"
-                                GroupName="Theme"
-                                Tag="Mint"
-                                Text="Hortelã" />
-                            <RadioMenuFlyoutItem
-                                x:Name="ThemeButterItem"
-                                Click="Theme_Click"
-                                GroupName="Theme"
-                                Tag="Butter"
-                                Text="Manteiga" />
-                            <RadioMenuFlyoutItem
-                                x:Name="ThemeMistItem"
-                                Click="Theme_Click"
-                                GroupName="Theme"
-                                Tag="Mist"
-                                Text="Névoa" />
+                                Tag="CrtRose"
+                                Text="CRT Cherry" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="Quit_Click" Text="Sair do Rabisco">
@@ -268,5 +244,7 @@
                 TextAlignment="Center"
                 TextWrapping="Wrap" />
         </StackPanel>
+
+        <theming:CrtOverlay Grid.RowSpan="3" />
     </Grid>
 </Window>

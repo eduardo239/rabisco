@@ -354,7 +354,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _highlighting = true;
         try
         {
-            NoteHighlighter.Apply(ContentBox.Document, ThemePalette.Ink, RootGrid.ActualTheme == ElementTheme.Dark);
+            NoteHighlighter.Apply(ContentBox.Document, ThemePalette.Ink);
         }
         finally
         {

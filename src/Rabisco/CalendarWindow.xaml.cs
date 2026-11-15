@@ -191,7 +191,8 @@ public sealed partial class CalendarWindow : Window, INoteWindow
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
         _ink = new SolidColorBrush(ThemePalette.Ink);
-        _marker = new SolidColorBrush(ColorHelper.FromArgb(0xFF, dark ? (byte)0xF0 : (byte)0xB5, dark ? (byte)0xB8 : (byte)0x65, dark ? (byte)0x66 : (byte)0x1D));
+        // Marcações (hoje, dias com evento) na cor de destaque do tema.
+        _marker = new SolidColorBrush(ThemePalette.Syntax.Keyword);
         RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
         Render();

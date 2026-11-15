@@ -91,6 +91,7 @@ public partial class App : Application
     // Encerra o app mantendo as notas abertas marcadas para reabrir na próxima execução.
     public void Quit()
     {
+        _mainWindow?.SaveBounds();
         _notes?.BeginShutdown();
         _notes?.CloseAllWindows();
         Exit();

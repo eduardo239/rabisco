@@ -3,6 +3,7 @@
     x:Class="Rabisco.VaultWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:theming="using:Rabisco.Theming"
     Title="Rabisco">
 
     <!-- Mesmo princípio da nota: barra de título nativa sobreposta ao papel. -->
@@ -149,5 +150,8 @@
                 </Button.Flyout>
             </Button>
         </Grid>
+
+        <!-- Scanlines e vinheta do tema CRT (não recebe cliques). -->
+        <theming:CrtOverlay />
     </Grid>
 </Window>

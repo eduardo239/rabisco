@@ -36,8 +36,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        var scale = NativeMethods.GetDpiForWindow(_hwnd) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(380 * scale), (int)(600 * scale)));
+        RestoreBounds();
 
         SyncThemeItems();
         _manager.Notes.CollectionChanged += (_, _) => ApplyFilter();
@@ -65,6 +64,37 @@ public sealed partial class MainWindow : Window
         AppWindow.Show();
         Activate();
         NativeMethods.SetForegroundWindow(_hwnd);
+    }
+
+    // Reabre a lista onde ela estava; se o monitor não existe mais, usa o tamanho padrão.
+    private void RestoreBounds()
+    {
+        if (AppSettings.MainWindowBounds is { Width: > 0, Height: > 0 } saved)
+        {
+            var bounds = new RectInt32(saved.X, saved.Y, saved.Width, saved.Height);
+            if (DisplayArea.GetFromRect(bounds, DisplayAreaFallback.None) is not null)
+            {
+                AppWindow.MoveAndResize(bounds);
+                return;
+            }
+        }
+
+        var scale = NativeMethods.GetDpiForWindow(_hwnd) / 96.0;
+        AppWindow.Resize(new SizeInt32((int)(380 * scale), (int)(600 * scale)));
+    }
+
+    /// <summary>Guarda a posição atual da lista para a próxima vez que ela abrir.</summary>
+    public void SaveBounds()
+    {
+        // Escondida, minimizada ou maximizada, a posição não é a que o usuário arrumou.
+        if (!AppWindow.IsVisible ||
+            AppWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored })
+        {
+            return;
+        }
+
+        AppSettings.MainWindowBounds = new AppSettings.WindowBounds(
+            AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
     }
 
     private void ApplyTitleBarColors()
@@ -197,12 +227,8 @@ public sealed partial class MainWindow : Window
 
     private void SyncThemeItems()
     {
-        ThemeForestItem.IsChecked = AppSettings.Theme == AppTheme.Forest;
-        ThemeAmberItem.IsChecked = AppSettings.Theme == AppTheme.Amber;
-        ThemeGraphiteItem.IsChecked = AppSettings.Theme == AppTheme.Graphite;
-        ThemeMintItem.IsChecked = AppSettings.Theme == AppTheme.Mint;
-        ThemeButterItem.IsChecked = AppSettings.Theme == AppTheme.Butter;
-        ThemeMistItem.IsChecked = AppSettings.Theme == AppTheme.Mist;
+        ThemeCrtItem.IsChecked = AppSettings.Theme == AppTheme.Crt;
+        ThemeCrtRoseItem.IsChecked = AppSettings.Theme == AppTheme.CrtRose;
     }
 
     private void Theme_Click(object sender, RoutedEventArgs e)
@@ -282,6 +308,7 @@ public sealed partial class MainWindow : Window
 
             case NativeMethods.WM_QUERYENDSESSION:
                 // Logoff/desligamento: salva tudo e mantém as notas abertas para a próxima sessão.
+                SaveBounds();
                 _manager.BeginShutdown();
                 break;
 
@@ -297,6 +324,7 @@ public sealed partial class MainWindow : Window
     // Fechar a lista com notas abertas só a esconde; as notas continuam na tela.
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        SaveBounds();
         if (_manager.HasOpenNotes && !_manager.IsShuttingDown)
         {
             args.Cancel = true;

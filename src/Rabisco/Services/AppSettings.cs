@@ -7,7 +7,10 @@ namespace Rabisco.Services;
 /// <summary>Preferências globais, guardadas em settings.json ao lado do banco de notas.</summary>
 public static class AppSettings
 {
-    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null, bool? LineNumbers = null);
+    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null, bool? LineNumbers = null, WindowBounds? MainWindow = null);
+
+    /// <summary>Posição e tamanho de uma janela, em pixels físicos.</summary>
+    public sealed record WindowBounds(int X, int Y, int Width, int Height);
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -19,8 +22,9 @@ public static class AppSettings
     private static readonly Dictionary<string, double> FontSizes = Loaded.FontSizes ?? new();
     private static bool _spellCheck = Loaded.SpellCheck ?? true;
     private static bool _lineNumbers = Loaded.LineNumbers ?? false;
-    // Valores salvos de versões antigas (System/Light/Dark/Terminal) não existem mais e caem no padrão.
-    private static AppTheme _theme = Enum.TryParse<AppTheme>(Loaded.Theme, out var theme) ? theme : AppTheme.Graphite;
+    private static WindowBounds? _mainWindowBounds = Loaded.MainWindow;
+    // Temas de versões antigas (Forest, Graphite, Mint...) não existem mais e caem no padrão.
+    private static AppTheme _theme = Enum.TryParse<AppTheme>(Loaded.Theme, out var theme) && Enum.IsDefined(theme) ? theme : AppTheme.Crt;
 
     /// <summary>Disparado quando a fonte ativa ou o tamanho dela muda.</summary>
     public static event EventHandler? FontChanged;
@@ -83,6 +87,22 @@ public static class AppSettings
         }
     }
 
+    /// <summary>Última posição e tamanho da lista de notas (null até a primeira vez que ela é fechada).</summary>
+    public static WindowBounds? MainWindowBounds
+    {
+        get => _mainWindowBounds;
+        set
+        {
+            if (_mainWindowBounds == value)
+            {
+                return;
+            }
+
+            _mainWindowBounds = value;
+            Save();
+        }
+    }
+
     public static string FontKey
     {
         get => _fontKey;
@@ -136,7 +156,7 @@ public static class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString(), _lineNumbers)));
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString(), _lineNumbers, _mainWindowBounds)));
         }
         catch (IOException)
         {

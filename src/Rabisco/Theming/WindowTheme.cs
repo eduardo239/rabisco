@@ -3,7 +3,7 @@ using Rabisco.Services;
 
 namespace Rabisco.Theming;
 
-/// <summary>Faz uma janela seguir o tema escolhido no app (um dos 6 temas de fundo e texto).</summary>
+/// <summary>Faz uma janela seguir o tema escolhido no app (CRT ou CRT Cherry).</summary>
 public static class WindowTheme
 {
     /// <param name="onChanged">Chamado depois de cada troca de tema, para a janela repintar o que é manual.</param>

@@ -3,6 +3,7 @@
     x:Class="Rabisco.NoteWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:theming="using:Rabisco.Theming"
     Title="Rabisco">
 
     <!-- A barra de título nativa fica sobreposta ao papel (sem faixa própria); o texto começa logo abaixo dela. -->
@@ -48,6 +49,8 @@
                 <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
             </RichEditBox.Resources>
         </RichEditBox>
+
+        <theming:CrtOverlay Grid.ColumnSpan="2" />
 
         <!-- Barra superior: [+] [área de arrastar] [fixar] [menu] [botão fechar do sistema] -->
         <Grid

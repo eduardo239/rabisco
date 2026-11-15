@@ -26,14 +26,39 @@ public static partial class NoteHighlighter
     [GeneratedRegex(@"`[^`\r]+`")]
     private static partial Regex CodePattern();
 
-    public static void Apply(RichEditTextDocument document, Color ink, bool dark)
+    // ---- Destaque de código estilo terminal ----
+
+    [GeneratedRegex(@"\b(if|else|while|for|foreach|do|switch|case|default|break|continue|return|goto|try|catch|finally|throw|new|delete|class|struct|enum|interface|namespace|using|import|from|include|public|private|protected|static|const|readonly|virtual|override|async|await|var|let|function|def|lambda|int|long|short|float|double|char|bool|byte|string|void|auto|true|false|null|nullptr|None|True|False|this|self)\b")]
+    private static partial Regex KeywordPattern();
+
+    [GeneratedRegex(@"\b[A-Za-z_]\w*(?=\s*\()")]
+    private static partial Regex FunctionPattern();
+
+    [GeneratedRegex(@"^\s*#\w+")]
+    private static partial Regex PreprocessorPattern();
+
+    [GeneratedRegex(@"\b\d+(\.\d+)?\b")]
+    private static partial Regex NumberPattern();
+
+    [GeneratedRegex(@"[{}()\[\];]|->|&&|\|\||[!=<>]=?")]
+    private static partial Regex PunctuationPattern();
+
+    [GeneratedRegex(@"""[^""\r]*""")]
+    private static partial Regex StringPattern();
+
+    // "//" só no começo da linha ou depois de espaço, para não pegar "https://".
+    [GeneratedRegex(@"(?<=^|\s)//.*|/\*.*?(\*/|$)")]
+    private static partial Regex CommentPattern();
+
+    public static void Apply(RichEditTextDocument document, Color ink)
     {
         document.GetText(TextGetOptions.None, out var text);
 
-        var marker = dark ? Hex(0xF0B866) : Hex(0xB5651D);
-        var heading = dark ? Hex(0xFFD28A) : Hex(0x7A3E12);
-        var code = dark ? Hex(0x8FD6C0) : Hex(0x2F6B5A);
-        var quote = dark ? Hex(0xBDB3A6) : Hex(0x6B6258);
+        var syntax = ThemePalette.Syntax;
+        var marker = syntax.Keyword;
+        var heading = syntax.Function;
+        var code = syntax.String;
+        var quote = syntax.Comment;
 
         document.BatchDisplayUpdates();
         try
@@ -47,6 +72,8 @@ public static partial class NoteHighlighter
             foreach (var line in text.Split('\r'))
             {
                 HighlightLine(document, line, start, marker, heading, code, quote);
+                HighlightCode(document, line, start, syntax);
+
                 start += line.Length + 1;
             }
         }
@@ -91,6 +118,31 @@ public static partial class NoteHighlighter
         {
             Format(document, start + m.Index, start + m.Index + m.Length, code);
         }
+    }
+
+    // A ordem importa: cada passo pinta por cima do anterior (strings e comentários vencem o resto).
+    private static void HighlightCode(RichEditTextDocument document, string line, int start, SyntaxColors syntax)
+    {
+        if (line.Length == 0)
+        {
+            return;
+        }
+
+        void Paint(Regex pattern, Color color)
+        {
+            foreach (Match m in pattern.Matches(line))
+            {
+                Format(document, start + m.Index, start + m.Index + m.Length, color);
+            }
+        }
+
+        Paint(PunctuationPattern(), syntax.Punctuation);
+        Paint(NumberPattern(), syntax.String);
+        Paint(FunctionPattern(), syntax.Function);
+        Paint(KeywordPattern(), syntax.Keyword);
+        Paint(PreprocessorPattern(), syntax.Keyword);
+        Paint(StringPattern(), syntax.String);
+        Paint(CommentPattern(), syntax.Comment);
     }
 
     private static void Format(
