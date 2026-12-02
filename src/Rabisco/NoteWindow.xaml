@@ -71,6 +71,7 @@
             <Button
                 AutomationProperties.Name="Nova nota"
                 Click="NewNote_Click"
+                KeyboardAcceleratorPlacementMode="Hidden"
                 Style="{StaticResource NoteHeaderButtonStyle}">
                 <Button.KeyboardAccelerators>
                     <KeyboardAccelerator Key="N" Modifiers="Control" />

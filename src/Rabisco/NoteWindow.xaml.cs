@@ -136,6 +136,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         AppSettings.FontChanged -= OnFontChanged;
         AppSettings.LineNumbersChanged -= OnLineNumbersChanged;
         _highlightTimer.Stop();
+        _gutterRetryTimer?.Stop();
         AppSettings.SpellCheckChanged -= OnSpellCheckChanged;
         FlushPendingChanges();
         _manager.OnWindowClosed(this);
@@ -216,6 +217,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = VirtualKeyModifiers.Control };
             accelerator.Invoked += ZoomAccelerator_Invoked;
             RootGrid.KeyboardAccelerators.Add(accelerator);
+            RootGrid.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         }
     }
 
@@ -617,6 +619,57 @@ public sealed partial class NoteWindow : Window, INoteWindow
             return;
         }
 
+        try
+        {
+            RenderGutter();
+            _gutterRetries = 0;
+        }
+        catch (ArgumentException)
+        {
+            // O RichEditBox recusa medir (E_INVALIDARG) enquanto o layout do texto não está pronto, por exemplo logo
+            // ao abrir a nota. Sem este catch a exceção escapava do callback do dispatcher e derrubava o app.
+            HideUnusedGutterLabels(0);
+            if (_gutterRetries++ < MaxGutterRetries)
+            {
+                RetryGutterLater();
+            }
+        }
+    }
+
+    private const int MaxGutterRetries = 5;
+    private static readonly TimeSpan GutterRetryDelay = TimeSpan.FromMilliseconds(200);
+    private int _gutterRetries;
+    private DispatcherQueueTimer? _gutterRetryTimer;
+
+    private static int? PositionAt(RichEditTextDocument document, double x, double y)
+    {
+        try
+        {
+            return document.GetRangeFromPoint(new Point(x, y), PointOptions.ClientCoordinates | PointOptions.AllowOffClient).StartPosition;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    // Tenta de novo depois de um respiro, para dar tempo ao layout do texto.
+    private void RetryGutterLater()
+    {
+        if (_gutterRetryTimer is null)
+        {
+            _gutterRetryTimer = DispatcherQueue.CreateTimer();
+            _gutterRetryTimer.IsRepeating = false;
+            _gutterRetryTimer.Interval = GutterRetryDelay;
+            _gutterRetryTimer.Tick += (_, _) => ScheduleGutter();
+        }
+
+        _gutterRetryTimer.Stop();
+        _gutterRetryTimer.Start();
+    }
+
+    private void RenderGutter()
+    {
         var document = ContentBox.Document;
         if (_paragraphStartsDirty)
         {
@@ -662,8 +715,10 @@ public sealed partial class NoteWindow : Window, INoteWindow
         var xQuery = ContentBox.Padding.Left + 4;
         var topY = ContentBox.Padding.Top + 2 + scrollOffset;
         var bottomY = Math.Max(height - ContentBox.Padding.Bottom - 2, ContentBox.Padding.Top + 3) + scrollOffset;
-        var top = document.GetRangeFromPoint(new Point(xQuery, topY), PointOptions.ClientCoordinates | PointOptions.AllowOffClient).StartPosition;
-        var bottom = document.GetRangeFromPoint(new Point(xQuery, bottomY), PointOptions.ClientCoordinates | PointOptions.AllowOffClient).StartPosition;
+        // Antes do primeiro layout o RichEditBox recusa consultar por ponto: mede a partir do início do texto
+        // (os parágrafos fora da área visível são descartados pelo GetRect logo abaixo).
+        var top = PositionAt(document, xQuery, topY) ?? 0;
+        var bottom = PositionAt(document, xQuery, bottomY) ?? int.MaxValue;
         var first = ParagraphAt(_paragraphStarts, top);
         var last = Math.Min(ParagraphAt(_paragraphStarts, bottom), first + MaxGutterLines);
 

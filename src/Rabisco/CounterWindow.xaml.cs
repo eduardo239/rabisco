@@ -126,5 +126,6 @@ public sealed partial class CounterWindow : Window, INoteWindow
             args.Handled = true;
         };
         RootGrid.KeyboardAccelerators.Add(accelerator);
+        RootGrid.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 }

@@ -45,6 +45,7 @@
             <SplitButton
                 Grid.Column="1"
                 AutomationProperties.Name="Nova nota"
+                KeyboardAcceleratorPlacementMode="Hidden"
                 Click="NewNoteSplit_Click">
                 <SplitButton.KeyboardAccelerators>
                     <KeyboardAccelerator Key="N" Modifiers="Control" />
