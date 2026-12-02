@@ -15,6 +15,8 @@ public sealed class NoteManager
 
     private readonly NoteRepository _repository;
     private readonly Dictionary<string, INoteWindow> _windows = new();
+    private readonly HashSet<Note> _runningTimers = new();
+    private readonly List<Note> _completedTimersBuffer = new();
 
     public NoteManager(NoteRepository repository)
     {
@@ -45,6 +47,7 @@ public sealed class NoteManager
         foreach (var note in _repository.GetAll())
         {
             Notes.Add(note);
+            TrackTimer(note);
         }
     }
 
@@ -96,8 +99,11 @@ public sealed class NoteManager
             return;
         }
 
-        note.IsOpen = true;
-        _repository.Upsert(note);
+        if (!note.IsOpen)
+        {
+            note.IsOpen = true;
+            _repository.Upsert(note);
+        }
 
         Window window = note.Kind switch
         {
@@ -120,16 +126,30 @@ public sealed class NoteManager
     public void CheckReminders()
     {
         var today = CalendarEvents.Key(DateOnly.FromDateTime(DateTime.Today));
-        var due = new List<CalendarEvent>();
+        List<CalendarEvent>? due = null;
 
-        foreach (var note in Notes.Where(n => n.IsCalendar && n.NotifiedOn != today).ToList())
+        for (var i = 0; i < Notes.Count; i++)
         {
-            due.AddRange(CalendarEvents.Parse(note.Content).Where(e => CalendarEvents.Key(e.Date) == today));
+            var note = Notes[i];
+            if (!note.IsCalendar || note.NotifiedOn == today)
+            {
+                continue;
+            }
+
+            foreach (var ev in CalendarEvents.Parse(note.Content))
+            {
+                if (CalendarEvents.Key(ev.Date) == today)
+                {
+                    due ??= new List<CalendarEvent>();
+                    due.Add(ev);
+                }
+            }
+
             note.NotifiedOn = today;
             SaveLayout(note);
         }
 
-        if (due.Count > 0)
+        if (due is { Count: > 0 })
         {
             RemindersDue?.Invoke(due);
         }
@@ -138,19 +158,40 @@ public sealed class NoteManager
     /// <summary>Finaliza os timers cujo tempo acabou e avisa. Vale para cartões abertos ou fechados.</summary>
     public void CheckTimers()
     {
+        if (_runningTimers.Count == 0)
+        {
+            return;
+        }
+
         var now = DateTimeOffset.UtcNow;
-        foreach (var note in Notes.Where(n => n.Kind == NoteKind.Timer).ToList())
+        _completedTimersBuffer.Clear();
+
+        foreach (var note in _runningTimers)
         {
             var state = TimerState.Parse(note.Content);
-            if (state.EndsAt is not { } end || end > now)
+            if (state.EndsAt is not { } end)
+            {
+                _completedTimersBuffer.Add(note);
+                continue;
+            }
+
+            if (end > now)
             {
                 continue;
             }
 
             note.Content = state.Complete().Serialize();
-            SaveLayout(note);
+            _repository.Upsert(note);
+            _completedTimersBuffer.Add(note);
             NotificationRequested?.Invoke("Timer finalizado", $"O timer de {TimerState.Format(state.DurationSeconds)} chegou ao fim.");
         }
+
+        for (var i = 0; i < _completedTimersBuffer.Count; i++)
+        {
+            _runningTimers.Remove(_completedTimersBuffer[i]);
+        }
+
+        _completedTimersBuffer.Clear();
     }
 
     /// <summary>Evento recém-criado: se for para hoje, avisa na hora em vez de esperar o dia seguinte.</summary>
@@ -180,6 +221,7 @@ public sealed class NoteManager
             return;
         }
 
+        TrackTimer(note);
         note.UpdatedAt = DateTimeOffset.Now;
         _repository.Upsert(note);
         if (index > 0)
@@ -188,12 +230,29 @@ public sealed class NoteManager
         }
     }
 
-    /// <summary>Salva posição, tamanho ou fixação sem alterar a data de edição.</summary>
+    /// <summary>Salva posição, tamanho ou fixação sem alterar a data de edição nem regravar o conteúdo.</summary>
     public void SaveLayout(Note note)
     {
         if (Notes.Contains(note))
         {
-            _repository.Upsert(note);
+            _repository.UpdateLayout(note);
+        }
+    }
+
+    private void TrackTimer(Note note)
+    {
+        if (note.Kind != NoteKind.Timer)
+        {
+            return;
+        }
+
+        if (TimerState.Parse(note.Content).IsRunning)
+        {
+            _runningTimers.Add(note);
+        }
+        else
+        {
+            _runningTimers.Remove(note);
         }
     }
 
@@ -218,6 +277,7 @@ public sealed class NoteManager
             }
         }
 
+        _runningTimers.Remove(note);
         _repository.Delete(note.Id);
         Notes.Remove(note);
 
@@ -226,6 +286,17 @@ public sealed class NoteManager
             window.Close();
         }
     }
+
+    /// <summary>Grava o que as janelas abertas ainda têm pendente (antes de um backup, por exemplo).</summary>
+    public void FlushOpenWindows()
+    {
+        foreach (var window in _windows.Values.ToList())
+        {
+            window.FlushPendingChanges();
+        }
+    }
+
+    public void BackupDatabase(string destinationPath) => _repository.BackupTo(destinationPath);
 
     public void BeginShutdown()
     {
@@ -263,13 +334,14 @@ public sealed class NoteManager
             if (note.IsEmpty)
             {
                 // Nota fechada sem conteúdo não vale a pena guardar.
+                _runningTimers.Remove(note);
                 _repository.Delete(note.Id);
                 Notes.Remove(note);
             }
             else
             {
                 note.IsOpen = false;
-                _repository.Upsert(note);
+                _repository.UpdateLayout(note);
             }
         }
 

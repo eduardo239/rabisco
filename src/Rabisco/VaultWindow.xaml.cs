@@ -19,11 +19,19 @@ using WinRT.Interop;
 namespace Rabisco;
 
 /// <summary>
-/// Cartão de cofre de senhas. Sem login: a proteção vem da criptografia ligada à conta do Windows
-/// (ver <see cref="SecretProtector"/>). A senha só é descriptografada no instante da cópia.
+/// Cartão de cofre de senhas, protegido pela senha mestra (ver <see cref="VaultKey"/>). Bloqueado, não mostra
+/// nada; desbloqueado, a senha só é descriptografada no instante da cópia.
 /// </summary>
 public sealed partial class VaultWindow : Window, INoteWindow
 {
+    private enum LockMode
+    {
+        None,
+        Setup,
+        Unlock,
+        Change,
+    }
+
     private const int DefaultWidth = 320;
     private const int DefaultHeight = 420;
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(400);
@@ -34,9 +42,12 @@ public sealed partial class VaultWindow : Window, INoteWindow
     private readonly DispatcherQueueTimer _layoutTimer;
     private readonly DispatcherQueueTimer _feedbackTimer;
     private readonly List<VaultEntry> _entries;
-    private Brush _ink = new SolidColorBrush(Colors.Black);
+    private readonly Dictionary<string, FontIcon> _copyIcons = new();
+    private Brush _ink = ThemePalette.InkBrush;
     private string? _copiedId;
     private bool _layoutDirty;
+    private LockMode _lockMode;
+    private bool _busy;
 
     public VaultWindow(Note note, NoteManager manager)
     {
@@ -49,7 +60,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
         SetTitleBar(DragRegion);
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(AppWindow, _hwnd);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -71,21 +82,21 @@ public sealed partial class VaultWindow : Window, INoteWindow
         _feedbackTimer.IsRepeating = false;
         _feedbackTimer.Tick += (_, _) =>
         {
-            _copiedId = null;
+            SetCopiedId(null);
             StatusText.Text = string.Empty;
-            Render();
         };
 
         ApplyFont();
         UpdatePinButton();
         AppSettings.FontChanged += OnFontChanged;
+        VaultKey.StateChanged += OnVaultStateChanged;
 
         RootGrid.Loaded += (_, _) =>
         {
             ApplyColors();
             UpdateCaptionInset();
+            UpdateLockUi();
         };
-        RootGrid.ActualThemeChanged += (_, _) => ApplyColors();
         AppWindow.Changed += OnAppWindowChanged;
         Closed += OnClosed;
     }
@@ -104,7 +115,9 @@ public sealed partial class VaultWindow : Window, INoteWindow
     private void OnClosed(object sender, WindowEventArgs args)
     {
         AppSettings.FontChanged -= OnFontChanged;
+        VaultKey.StateChanged -= OnVaultStateChanged;
         PassBox.Password = string.Empty;
+        ClearLockBoxes();
         FlushLayout();
         _manager.OnWindowClosed(this);
     }
@@ -182,11 +195,211 @@ public sealed partial class VaultWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        _ink = new SolidColorBrush(ThemePalette.Ink);
-        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
+        _ink = ThemePalette.InkBrush;
+        RootGrid.Background = ThemePalette.BackgroundBrush;
         StatusText.Foreground = _ink;
+        LockIcon.Foreground = _ink;
+        LockTitle.Foreground = _ink;
+        LockHint.Foreground = _ink;
+        LockStatus.Foreground = _ink;
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
         Render();
+    }
+
+    // ---- Senha mestra ----
+
+    private void OnVaultStateChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(UpdateLockUi);
+
+    private void UpdateLockUi()
+    {
+        var state = VaultKey.State;
+        if (_lockMode == LockMode.Change && state == VaultKeyState.Unlocked)
+        {
+            return;
+        }
+
+        ShowLockMode(state switch
+        {
+            VaultKeyState.Unlocked => LockMode.None,
+            VaultKeyState.Locked => LockMode.Unlock,
+            _ => LockMode.Setup,
+        });
+    }
+
+    private void ShowLockMode(LockMode mode)
+    {
+        var changed = mode != _lockMode;
+        _lockMode = mode;
+
+        var locked = mode != LockMode.None;
+        LockPanel.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
+        ContentGrid.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!locked)
+        {
+            ClearLockBoxes();
+            Render();
+            return;
+        }
+
+        // Fecha o formulário de nova senha: ao desbloquear, o cofre volta limpo.
+        CancelAdd_Click(this, new RoutedEventArgs());
+        if (!changed)
+        {
+            return;
+        }
+
+        ClearLockBoxes();
+        LockStatus.Text = string.Empty;
+        CurrentBox.Visibility = mode is LockMode.Unlock or LockMode.Change ? Visibility.Visible : Visibility.Collapsed;
+        NewBox.Visibility = mode is LockMode.Setup or LockMode.Change ? Visibility.Visible : Visibility.Collapsed;
+        ConfirmBox.Visibility = NewBox.Visibility;
+        LockCancel.Visibility = mode == LockMode.Change ? Visibility.Visible : Visibility.Collapsed;
+        CurrentBox.PlaceholderText = mode == LockMode.Change ? "Senha mestra atual" : "Senha mestra";
+
+        switch (mode)
+        {
+            case LockMode.Setup:
+                LockTitle.Text = "Crie uma senha mestra";
+                LockHint.Text = (VaultKey.State == VaultKeyState.NoMasterPassword
+                        ? "As senhas já guardadas continuam aqui; a partir de agora, abri-las pede a senha mestra. "
+                        : string.Empty) +
+                    $"Ela protege o cofre e os backups. Use pelo menos {VaultKey.MinPasswordLength} caracteres. " +
+                    "Se você esquecê-la, não há como recuperar as senhas.";
+                LockSubmit.Content = "Criar";
+                break;
+            case LockMode.Unlock:
+                LockTitle.Text = "Cofre bloqueado";
+                LockHint.Text = $"Digite a senha mestra. O cofre bloqueia sozinho após {VaultKey.AutoLockAfter.TotalMinutes:0} minutos sem uso.";
+                LockSubmit.Content = "Desbloquear";
+                break;
+            case LockMode.Change:
+                LockTitle.Text = "Alterar senha mestra";
+                LockHint.Text = "Backups feitos antes continuam abrindo só com a senha antiga.";
+                LockSubmit.Content = "Alterar";
+                break;
+        }
+
+        DispatcherQueue.TryEnqueue(() =>
+            (CurrentBox.Visibility == Visibility.Visible ? CurrentBox : NewBox).Focus(FocusState.Programmatic));
+    }
+
+    private void ClearLockBoxes()
+    {
+        CurrentBox.Password = string.Empty;
+        NewBox.Password = string.Empty;
+        ConfirmBox.Password = string.Empty;
+    }
+
+    private async Task SubmitLockAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var mode = _lockMode;
+        string? error = null;
+        if (mode is LockMode.Setup or LockMode.Change)
+        {
+            error = VaultKey.ValidateNew(NewBox.Password, ConfirmBox.Password);
+        }
+
+        if (error is null && (mode is LockMode.Unlock or LockMode.Change) && CurrentBox.Password.Length == 0)
+        {
+            error = "Digite a senha mestra.";
+        }
+
+        if (error is not null)
+        {
+            LockStatus.Text = error;
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            switch (mode)
+            {
+                case LockMode.Setup:
+                    await VaultKey.SetMasterPasswordAsync(NewBox.Password);
+                    break;
+                case LockMode.Unlock:
+                    if (!await VaultKey.UnlockAsync(CurrentBox.Password))
+                    {
+                        error = "Senha incorreta.";
+                    }
+
+                    break;
+                case LockMode.Change:
+                    if (await VaultKey.ChangeMasterPasswordAsync(CurrentBox.Password, NewBox.Password))
+                    {
+                        _lockMode = LockMode.None;
+                        ShowStatus("Senha mestra alterada.");
+                    }
+                    else
+                    {
+                        error = "A senha atual está incorreta.";
+                    }
+
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            error = "Não foi possível abrir a chave do cofre neste computador.";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        if (error is not null)
+        {
+            CurrentBox.Password = string.Empty;
+            LockStatus.Text = error;
+            CurrentBox.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        UpdateLockUi();
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        LockProgress.IsActive = busy;
+        LockSubmit.IsEnabled = !busy;
+        LockCancel.IsEnabled = !busy;
+    }
+
+    private async void LockSubmit_Click(object sender, RoutedEventArgs e) => await SubmitLockAsync();
+
+    private async void Lock_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await SubmitLockAsync();
+        }
+    }
+
+    private void LockCancel_Click(object sender, RoutedEventArgs e)
+    {
+        _lockMode = LockMode.None;
+        UpdateLockUi();
+    }
+
+    private void LockNow_Click(object sender, RoutedEventArgs e)
+    {
+        MoreFlyout.Hide();
+        VaultKey.Lock();
+    }
+
+    private void ChangePassword_Click(object sender, RoutedEventArgs e)
+    {
+        MoreFlyout.Hide();
+        ShowLockMode(LockMode.Change);
     }
 
     // ---- Credenciais ----
@@ -194,6 +407,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
     private void Render()
     {
         EntriesPanel.Children.Clear();
+        _copyIcons.Clear();
 
         if (_entries.Count == 0)
         {
@@ -237,14 +451,17 @@ public sealed partial class VaultWindow : Window, INoteWindow
             });
         }
 
+        var copyIcon = new FontIcon { Glyph = _copiedId == entry.Id ? "" : "", FontSize = 14 };
+        _copyIcons[entry.Id] = copyIcon;
+
         var copy = new Button
         {
             Width = 32,
             Height = 32,
             Padding = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
+            Background = ThemePalette.TransparentBrush,
             BorderThickness = new Thickness(0),
-            Content = new FontIcon { Glyph = _copiedId == entry.Id ? "" : "", FontSize = 14 },
+            Content = copyIcon,
         };
         AutomationProperties.SetName(copy, $"Copiar senha de {entry.Site}");
         copy.Click += (_, _) => CopyPassword(entry);
@@ -255,7 +472,7 @@ public sealed partial class VaultWindow : Window, INoteWindow
             Width = 28,
             Height = 32,
             Padding = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
+            Background = ThemePalette.TransparentBrush,
             BorderThickness = new Thickness(0),
             Content = new FontIcon { Glyph = "", FontSize = 12 },
             Flyout = CreateRemoveConfirmation(entry),
@@ -302,20 +519,42 @@ public sealed partial class VaultWindow : Window, INoteWindow
             }
 
             SecureClipboard.Copy(SecretProtector.Decrypt(blob, entry.Id));
-            _copiedId = entry.Id;
+            SetCopiedId(entry.Id);
             ShowStatus($"Senha copiada. Some da área de transferência em {SecureClipboard.ClearAfter.TotalSeconds:0} s.");
+        }
+        catch (VaultLockedException)
+        {
+            UpdateLockUi();
         }
         catch (CryptographicException)
         {
-            // Banco copiado de outro PC/usuário, chave apagada ou dados adulterados.
-            ShowStatus("Não foi possível abrir esta senha: ela foi criada em outro computador ou usuário.");
+            // Dados adulterados ou cifrados com outra chave.
+            ShowStatus("Não foi possível abrir esta senha: o dado guardado está corrompido.");
+        }
+    }
+
+    private void SetCopiedId(string? id)
+    {
+        if (_copiedId == id)
+        {
+            return;
+        }
+
+        if (_copiedId is not null && _copyIcons.TryGetValue(_copiedId, out var prevIcon))
+        {
+            prevIcon.Glyph = "";
+        }
+
+        _copiedId = id;
+        if (_copiedId is not null && _copyIcons.TryGetValue(_copiedId, out var nextIcon))
+        {
+            nextIcon.Glyph = "";
         }
     }
 
     private void ShowStatus(string message)
     {
         StatusText.Text = message;
-        Render();
         _feedbackTimer.Stop();
         _feedbackTimer.Start();
     }
@@ -336,6 +575,11 @@ public sealed partial class VaultWindow : Window, INoteWindow
         try
         {
             _manager.SaveSecret(id, SecretProtector.Encrypt(password, id));
+        }
+        catch (VaultLockedException)
+        {
+            UpdateLockUi();
+            return;
         }
         catch (CryptographicException)
         {
@@ -421,7 +665,11 @@ public sealed partial class VaultWindow : Window, INoteWindow
 
     private void MoreFlyout_Opening(object sender, object e)
     {
-        DeleteButton.Visibility = Visibility.Visible;
+        // Bloqueado, o menu só leva à lista: nem bloquear de novo, nem trocar a senha, nem excluir o cofre.
+        var unlocked = VaultKey.State == VaultKeyState.Unlocked && _lockMode == LockMode.None;
+        LockNowButton.Visibility = unlocked ? Visibility.Visible : Visibility.Collapsed;
+        ChangePasswordButton.Visibility = unlocked ? Visibility.Visible : Visibility.Collapsed;
+        DeleteButton.Visibility = unlocked || Note.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
         DeleteConfirmPanel.Visibility = Visibility.Collapsed;
     }
 

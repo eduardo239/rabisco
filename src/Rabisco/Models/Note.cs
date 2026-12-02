@@ -12,6 +12,8 @@ public sealed class Note : INotifyPropertyChanged
     private string _content = string.Empty;
     private NoteColor _color = NoteColor.Yellow;
     private DateTimeOffset _updatedAt;
+    private string? _cachedPreview;
+    private string? _cachedFirstLine;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -28,6 +30,8 @@ public sealed class Note : INotifyPropertyChanged
         {
             if (SetField(ref _content, value))
             {
+                _cachedPreview = null;
+                _cachedFirstLine = null;
                 OnPropertyChanged(nameof(Preview));
                 OnPropertyChanged(nameof(FirstLine));
             }
@@ -87,65 +91,79 @@ public sealed class Note : INotifyPropertyChanged
     // Relógio, contador e timer não têm texto, mas não são "vazios": não podem ser descartados ao fechar.
     public bool IsEmpty => Kind is not (NoteKind.Clock or NoteKind.Counter or NoteKind.Timer) && string.IsNullOrWhiteSpace(_content);
 
-    public string Preview
-    {
-        get
-        {
-            if (Kind == NoteKind.Calendar)
-            {
-                return CalendarPreview();
-            }
+    private bool IsRunningTimer =>
+        Kind == NoteKind.Timer &&
+        _content.Contains("\"EndsAt\":", StringComparison.Ordinal) &&
+        !_content.Contains("\"EndsAt\":null", StringComparison.Ordinal);
 
-            if (Kind == NoteKind.Checklist)
-            {
-                return ChecklistPreview();
-            }
-
-            if (Kind == NoteKind.Vault)
-            {
-                return VaultPreview();
-            }
-
-            if (Kind == NoteKind.Calculator)
-            {
-                return CalculatorPreview();
-            }
-
-            switch (Kind)
-            {
-                case NoteKind.Image:
-                    var image = ImageCardData.Parse(_content);
-                    return image.Name.Length > 0 ? image.Name : image.File.Length == 0 ? "Sem imagem" : "Imagem";
-                case NoteKind.Clock:
-                    return "Relógio";
-                case NoteKind.Counter:
-                    return long.TryParse(_content, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
-                        ? $"Contador: {count.ToString("N0", CultureInfo.CurrentCulture)}"
-                        : "Contador: 0";
-                case NoteKind.Timer:
-                    return TimerPreview();
-            }
-
-            // O editor do WinUI usa '\r' como quebra de linha.
-            var text = _content.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
-            if (text.Length == 0)
-            {
-                return "Nota vazia";
-            }
-
-            return text.Length > PreviewMaxLength ? text[..PreviewMaxLength] + "…" : text;
-        }
-    }
+    public string Preview => IsRunningTimer ? ComputePreview() : (_cachedPreview ??= ComputePreview());
 
     // Lista compacta: só a primeira linha do resumo.
-    public string FirstLine
+    public string FirstLine => IsRunningTimer ? ComputeFirstLine() : (_cachedFirstLine ??= ComputeFirstLine());
+
+    private string ComputeFirstLine()
     {
-        get
+        var preview = Preview;
+        var end = preview.IndexOf('\n');
+        return (end < 0 ? preview : preview[..end]).Trim();
+    }
+
+    private string ComputePreview()
+    {
+        if (Kind == NoteKind.Calendar)
         {
-            var preview = Preview;
-            var end = preview.IndexOf('\n');
-            return (end < 0 ? preview : preview[..end]).Trim();
+            return CalendarPreview();
         }
+
+        if (Kind == NoteKind.Checklist)
+        {
+            return ChecklistPreview();
+        }
+
+        if (Kind == NoteKind.Vault)
+        {
+            return VaultPreview();
+        }
+
+        if (Kind == NoteKind.Calculator)
+        {
+            return CalculatorPreview();
+        }
+
+        switch (Kind)
+        {
+            case NoteKind.Image:
+                var image = ImageCardData.Parse(_content);
+                return image.Name.Length > 0 ? image.Name : image.File.Length == 0 ? "Sem imagem" : "Imagem";
+            case NoteKind.Clock:
+                return "Relógio";
+            case NoteKind.Counter:
+                return long.TryParse(_content, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+                    ? $"Contador: {count.ToString("N0", CultureInfo.CurrentCulture)}"
+                    : "Contador: 0";
+            case NoteKind.Timer:
+                return TimerPreview();
+        }
+
+        // O editor do WinUI usa '\r' como quebra de linha.
+        var text = _content;
+        if (text.Contains("\r\n", StringComparison.Ordinal))
+        {
+            text = text.Replace("\r\n", "\n");
+        }
+
+        if (text.Contains('\r'))
+        {
+            text = text.Replace('\r', '\n');
+        }
+
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            return "Nota vazia";
+        }
+
+        return text.Length > PreviewMaxLength ? text[..PreviewMaxLength] + "…" : text;
     }
 
     public string UpdatedLabel

@@ -21,7 +21,7 @@ public sealed record ImageCardData(string File, string Name)
         {
             try
             {
-                var data = JsonSerializer.Deserialize<ImageCardData>(content);
+                var data = JsonSerializer.Deserialize(content, AppJsonContext.Default.ImageCardData);
                 if (data is not null)
                 {
                     return new ImageCardData(data.File ?? string.Empty, data.Name ?? string.Empty);
@@ -36,5 +36,5 @@ public sealed record ImageCardData(string File, string Name)
         return new ImageCardData(content.Trim(), string.Empty);
     }
 
-    public string Serialize() => JsonSerializer.Serialize(this);
+    public string Serialize() => JsonSerializer.Serialize(this, AppJsonContext.Default.ImageCardData);
 }

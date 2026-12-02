@@ -16,7 +16,12 @@ public sealed partial class TimerWindow : Window, INoteWindow
     private readonly NoteManager _manager;
     private readonly CardFrame _frame;
     private readonly DispatcherQueueTimer _tick;
+    private TimerState _state;
     private bool _syncingInputs;
+    private string? _lastDisplay;
+    private string? _lastStatus;
+    private string? _lastButton;
+    private bool? _lastEditable;
 
     public TimerWindow(Note note, NoteManager manager)
     {
@@ -30,7 +35,8 @@ public sealed partial class TimerWindow : Window, INoteWindow
             defaultWidth: 300,
             defaultHeight: 340);
 
-        SetInputs(State.DurationSeconds);
+        _state = TimerState.Parse(note.Content);
+        SetInputs(_state.DurationSeconds);
         ApplyFont();
         AppSettings.FontChanged += OnFontChanged;
 
@@ -38,15 +44,12 @@ public sealed partial class TimerWindow : Window, INoteWindow
         _tick.Interval = TimeSpan.FromMilliseconds(200);
         _tick.IsRepeating = true;
         _tick.Tick += (_, _) => Refresh();
-        _tick.Start();
         Refresh();
 
         Closed += OnClosed;
     }
 
     public Note Note { get; }
-
-    private TimerState State => TimerState.Parse(Note.Content);
 
     public void BringToFront() => _frame.BringToFront();
 
@@ -73,19 +76,57 @@ public sealed partial class TimerWindow : Window, INoteWindow
 
     private void Refresh()
     {
-        var state = State;
-        var remaining = state.RemainingAt(DateTimeOffset.UtcNow);
-        var paused = !state.IsRunning && !state.Finished && state.RemainingSeconds < state.DurationSeconds;
+        var remaining = _state.RemainingAt(DateTimeOffset.UtcNow);
+        if (_state.IsRunning && remaining <= 0)
+        {
+            _state = TimerState.Parse(Note.Content);
+            remaining = _state.RemainingAt(DateTimeOffset.UtcNow);
+        }
 
-        DisplayText.Text = TimerState.Format(remaining);
-        StatusText.Text = state.IsRunning ? "Em andamento" : state.Finished ? "Tempo esgotado" : paused ? "Pausado" : string.Empty;
-        StartPauseButton.Content = state.IsRunning ? "Pausar" : paused ? "Continuar" : "Iniciar";
+        if (_state.IsRunning)
+        {
+            if (!_tick.IsRunning)
+            {
+                _tick.Start();
+            }
+        }
+        else if (_tick.IsRunning)
+        {
+            _tick.Stop();
+        }
+
+        var paused = !_state.IsRunning && !_state.Finished && _state.RemainingSeconds < _state.DurationSeconds;
+
+        var display = TimerState.Format(remaining);
+        if (_lastDisplay != display)
+        {
+            _lastDisplay = display;
+            DisplayText.Text = display;
+        }
+
+        var status = _state.IsRunning ? "Em andamento" : _state.Finished ? "Tempo esgotado" : paused ? "Pausado" : string.Empty;
+        if (_lastStatus != status)
+        {
+            _lastStatus = status;
+            StatusText.Text = status;
+        }
+
+        var button = _state.IsRunning ? "Pausar" : paused ? "Continuar" : "Iniciar";
+        if (_lastButton != button)
+        {
+            _lastButton = button;
+            StartPauseButton.Content = button;
+        }
 
         // A duração só muda com o timer parado e inteiro.
-        var editable = !state.IsRunning && !paused;
-        HoursBox.IsEnabled = editable;
-        MinutesBox.IsEnabled = editable;
-        SecondsBox.IsEnabled = editable;
+        var editable = !_state.IsRunning && !paused;
+        if (_lastEditable != editable)
+        {
+            _lastEditable = editable;
+            HoursBox.IsEnabled = editable;
+            MinutesBox.IsEnabled = editable;
+            SecondsBox.IsEnabled = editable;
+        }
     }
 
     private void SetInputs(int totalSeconds)
@@ -99,6 +140,7 @@ public sealed partial class TimerWindow : Window, INoteWindow
 
     private void Save(TimerState state)
     {
+        _state = state;
         Note.Content = state.Serialize();
         _manager.SaveContent(Note);
         Refresh();
@@ -118,19 +160,18 @@ public sealed partial class TimerWindow : Window, INoteWindow
         if (seconds < 1)
         {
             // Duração zero não faz sentido: volta para o que estava.
-            SetInputs(State.DurationSeconds);
+            SetInputs(_state.DurationSeconds);
             return;
         }
 
-        Save(State.WithDuration(seconds));
+        Save(_state.WithDuration(seconds));
     }
 
     private void StartPause_Click(object sender, RoutedEventArgs e)
     {
-        var state = State;
         var now = DateTimeOffset.UtcNow;
-        Save(state.IsRunning ? state.Pause(now) : state.Start(now));
+        Save(_state.IsRunning ? _state.Pause(now) : _state.Start(now));
     }
 
-    private void ResetTimer_Click(object sender, RoutedEventArgs e) => Save(State.Reset());
+    private void ResetTimer_Click(object sender, RoutedEventArgs e) => Save(_state.Reset());
 }

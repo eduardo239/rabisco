@@ -16,6 +16,7 @@ public partial class App : Application
         "• O alfinete mantém a nota sempre no topo\n" +
         "• Tudo é salvo automaticamente";
 
+    private NoteRepository? _repository;
     private NoteManager? _notes;
     private MainWindow? _mainWindow;
     private DispatcherQueueTimer? _reminderTimer;
@@ -24,16 +25,35 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        UnhandledException += OnUnhandledException;
+    }
+
+    // Não engole o erro (o app cai como antes), mas não deixa uma senha copiada para trás e registra o motivo.
+    private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        try
+        {
+            SecureClipboard.ClearNow();
+            VaultKey.Lock();
+            Directory.CreateDirectory(AppPaths.DataFolder);
+            File.AppendAllText(
+                Path.Combine(AppPaths.DataFolder, "crash.log"),
+                $"[{DateTimeOffset.Now:O}] {e.Exception}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (Exception)
+        {
+            // Já estamos caindo: nada mais a fazer.
+        }
     }
 
     public static new App Current => (App)Application.Current;
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        var repository = new NoteRepository(NoteRepository.DefaultDatabasePath);
-        repository.Initialize();
+        _repository = new NoteRepository(NoteRepository.DefaultDatabasePath);
+        _repository.Initialize();
 
-        _notes = new NoteManager(repository);
+        _notes = new NoteManager(_repository);
         _notes.Load();
 
         StartupRegistration.Refresh();
@@ -72,7 +92,11 @@ public partial class App : Application
         _timerCheck = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _timerCheck.Interval = TimeSpan.FromSeconds(1);
         _timerCheck.IsRepeating = true;
-        _timerCheck.Tick += (_, _) => _notes.CheckTimers();
+        _timerCheck.Tick += (_, _) =>
+        {
+            _notes.CheckTimers();
+            VaultKey.CheckIdle();
+        };
         _timerCheck.Start();
 
         _reminderTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -91,9 +115,21 @@ public partial class App : Application
     // Encerra o app mantendo as notas abertas marcadas para reabrir na próxima execução.
     public void Quit()
     {
+        _timerCheck?.Stop();
+        _reminderTimer?.Stop();
         _mainWindow?.SaveBounds();
         _notes?.BeginShutdown();
         _notes?.CloseAllWindows();
+        _repository?.Dispose();
+        VaultKey.Lock();
+        SecureClipboard.ClearNow();
         Exit();
+    }
+
+    /// <summary>Fecha e reabre o Rabisco (o novo processo aplica a restauração do backup ao subir).</summary>
+    public void Restart()
+    {
+        Program.StartReplacementProcess();
+        Quit();
     }
 }

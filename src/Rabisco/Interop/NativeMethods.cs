@@ -38,6 +38,35 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(nint hWnd);
 
+    // ---- Área de transferência (Win32, síncrono: usado ao encerrar o app) ----
+
+    public const uint CF_UNICODETEXT = 13;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool OpenClipboard(nint hWndNewOwner);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CloseClipboard();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool EmptyClipboard();
+
+    [DllImport("user32.dll")]
+    public static extern nint GetClipboardData(uint uFormat);
+
+    [DllImport("kernel32.dll")]
+    public static extern nint GlobalLock(nint hMem);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GlobalUnlock(nint hMem);
+
+    [DllImport("kernel32.dll")]
+    public static extern nuint GlobalSize(nint hMem);
+
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(nint hWnd);
@@ -143,4 +172,44 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool PostMessage(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    private const int GWL_EXSTYLE = -20;
+    private const nint WS_EX_TOOLWINDOW = 0x00000080;
+    private const nint WS_EX_APPWINDOW = 0x00040000;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr64(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong32(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr64(nint hWnd, int nIndex, nint dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong32(nint hWnd, int nIndex, int dwNewLong);
+
+    /// <summary>Oculta a janela da barra de tarefas e do Alt+Tab, com fallback Win32 se SetShownInSwitchers não for suportado.</summary>
+    public static void HideFromSwitchers(Microsoft.UI.Windowing.AppWindow appWindow, nint hwnd)
+    {
+        try
+        {
+            appWindow.IsShownInSwitchers = false;
+        }
+        catch (NotImplementedException)
+        {
+            var exStyle = Environment.Is64BitProcess
+                ? GetWindowLongPtr64(hwnd, GWL_EXSTYLE)
+                : GetWindowLong32(hwnd, GWL_EXSTYLE);
+            var updated = (exStyle | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW;
+            if (Environment.Is64BitProcess)
+            {
+                SetWindowLongPtr64(hwnd, GWL_EXSTYLE, updated);
+            }
+            else
+            {
+                SetWindowLong32(hwnd, GWL_EXSTYLE, (int)updated);
+            }
+        }
+    }
 }

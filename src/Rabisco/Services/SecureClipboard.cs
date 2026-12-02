@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.UI.Dispatching;
+using Rabisco.Interop;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Rabisco.Services;
@@ -39,6 +41,62 @@ public static class SecureClipboard
 
         _timer.Stop();
         _timer.Start();
+    }
+
+    /// <summary>
+    /// Ao encerrar o app: apaga já a senha copiada, se ela ainda estiver na área de transferência.
+    /// Sem isto, sair antes dos <see cref="ClearAfter"/> deixava a senha lá indefinidamente.
+    /// </summary>
+    public static void ClearNow()
+    {
+        _timer?.Stop();
+        var expected = _hash;
+        _hash = null;
+        if (expected is null || !NativeMethods.OpenClipboard(0))
+        {
+            return;
+        }
+
+        try
+        {
+            if (ReadClipboardText() is { } text &&
+                CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(text)), expected))
+            {
+                NativeMethods.EmptyClipboard();
+            }
+        }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
+    }
+
+    // Chamar com a área de transferência aberta.
+    private static string? ReadClipboardText()
+    {
+        var handle = NativeMethods.GetClipboardData(NativeMethods.CF_UNICODETEXT);
+        if (handle == 0)
+        {
+            return null;
+        }
+
+        var pointer = NativeMethods.GlobalLock(handle);
+        if (pointer == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var maxChars = (int)Math.Min((ulong)NativeMethods.GlobalSize(handle) / 2, int.MaxValue);
+            var text = Marshal.PtrToStringUni(pointer, maxChars);
+            var end = text.IndexOf('\0');
+            return end >= 0 ? text[..end] : text;
+        }
+        finally
+        {
+            NativeMethods.GlobalUnlock(handle);
+        }
     }
 
     private static async void ClearIfUnchanged()

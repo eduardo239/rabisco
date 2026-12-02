@@ -22,15 +22,19 @@ public static class CardGlow
     {
         public required SpriteVisual Visual { get; init; }
         public required DropShadow Shadow { get; init; }
+        public required ScalarKeyFrameAnimation ShowAnimation { get; init; }
+        public required ScalarKeyFrameAnimation HideAnimation { get; init; }
+        public double LastWidth { get; set; }
+        public double LastHeight { get; set; }
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Rectangle, State> States = new();
 
-    public static void Show(Grid card) => Animate(card, HoverOpacity);
+    public static void Show(Grid card) => Animate(card, show: true);
 
-    public static void Hide(Grid card) => Animate(card, RestOpacity);
+    public static void Hide(Grid card) => Animate(card, show: false);
 
-    private static void Animate(Grid card, float target)
+    private static void Animate(Grid card, bool show)
     {
         var host = card.Children.OfType<Rectangle>().FirstOrDefault();
         if (host is null || host.ActualWidth <= 0)
@@ -39,15 +43,18 @@ public static class CardGlow
         }
 
         var state = States.GetValue(host, Create);
-        state.Visual.Size = new Vector2((float)host.ActualWidth, (float)host.ActualHeight);
-        state.Shadow.Mask = host.GetAlphaMask();
-        state.Shadow.Color = ThemePalette.Ink;
+        var width = host.ActualWidth;
+        var height = host.ActualHeight;
+        if (width != state.LastWidth || height != state.LastHeight)
+        {
+            state.LastWidth = width;
+            state.LastHeight = height;
+            state.Visual.Size = new Vector2((float)width, (float)height);
+            state.Shadow.Mask = host.GetAlphaMask();
+        }
 
-        var compositor = state.Visual.Compositor;
-        var animation = compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(1f, target);
-        animation.Duration = TimeSpan.FromMilliseconds(target > RestOpacity ? 140 : 220);
-        state.Shadow.StartAnimation(nameof(DropShadow.Opacity), animation);
+        state.Shadow.Color = ThemePalette.Ink;
+        state.Shadow.StartAnimation(nameof(DropShadow.Opacity), show ? state.ShowAnimation : state.HideAnimation);
     }
 
     private static State Create(Rectangle host)
@@ -62,6 +69,20 @@ public static class CardGlow
         visual.Shadow = shadow;
         ElementCompositionPreview.SetElementChildVisual(host, visual);
 
-        return new State { Visual = visual, Shadow = shadow };
+        var showAnim = compositor.CreateScalarKeyFrameAnimation();
+        showAnim.InsertKeyFrame(1f, HoverOpacity);
+        showAnim.Duration = TimeSpan.FromMilliseconds(140);
+
+        var hideAnim = compositor.CreateScalarKeyFrameAnimation();
+        hideAnim.InsertKeyFrame(1f, RestOpacity);
+        hideAnim.Duration = TimeSpan.FromMilliseconds(220);
+
+        return new State
+        {
+            Visual = visual,
+            Shadow = shadow,
+            ShowAnimation = showAnim,
+            HideAnimation = hideAnim,
+        };
     }
 }

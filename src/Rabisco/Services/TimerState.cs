@@ -20,7 +20,7 @@ public sealed record TimerState(int DurationSeconds, double RemainingSeconds, Da
     {
         try
         {
-            var state = JsonSerializer.Deserialize<TimerState>(content);
+            var state = JsonSerializer.Deserialize(content, AppJsonContext.Default.TimerState);
             return state is null ? Default : state with
             {
                 DurationSeconds = Math.Clamp(state.DurationSeconds, 1, MaxSeconds),
@@ -33,7 +33,7 @@ public sealed record TimerState(int DurationSeconds, double RemainingSeconds, Da
         }
     }
 
-    public string Serialize() => JsonSerializer.Serialize(this);
+    public string Serialize() => JsonSerializer.Serialize(this, AppJsonContext.Default.TimerState);
 
     /// <summary>Segundos que faltam agora (parado, o que sobrou quando foi pausado).</summary>
     public double RemainingAt(DateTimeOffset now) =>

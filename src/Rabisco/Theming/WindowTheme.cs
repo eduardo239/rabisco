@@ -25,7 +25,7 @@ public static class WindowTheme
     {
         var target = AppSettings.Theme.ToElementTheme();
 
-        ThemePalette.SetResources(root.Resources);
+        ThemePalette.EnsureApplicationResources();
 
         // Vários temas compartilham o mesmo ElementTheme: sem uma troca de tema real o WinUI
         // não reavalia os {ThemeResource}, então passa rapidamente pelo tema oposto.

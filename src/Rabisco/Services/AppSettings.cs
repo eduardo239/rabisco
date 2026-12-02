@@ -7,7 +7,7 @@ namespace Rabisco.Services;
 /// <summary>Preferências globais, guardadas em settings.json ao lado do banco de notas.</summary>
 public static class AppSettings
 {
-    private sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null, bool? LineNumbers = null, WindowBounds? MainWindow = null);
+    internal sealed record Data(string? Font, Dictionary<string, double>? FontSizes, bool? SpellCheck = null, string? Theme = null, bool? LineNumbers = null, WindowBounds? MainWindow = null);
 
     /// <summary>Posição e tamanho de uma janela, em pixels físicos.</summary>
     public sealed record WindowBounds(int X, int Y, int Width, int Height);
@@ -142,7 +142,7 @@ public static class AppSettings
     {
         try
         {
-            return JsonSerializer.Deserialize<Data>(File.ReadAllText(FilePath)) ?? new Data(null, null);
+            return JsonSerializer.Deserialize(File.ReadAllText(FilePath), AppJsonContext.Default.Data) ?? new Data(null, null);
         }
         catch (Exception)
         {
@@ -156,7 +156,8 @@ public static class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString(), _lineNumbers, _mainWindowBounds)));
+            var data = new Data(_fontKey, FontSizes, _spellCheck, _theme.ToString(), _lineNumbers, _mainWindowBounds);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(data, AppJsonContext.Default.Data));
         }
         catch (IOException)
         {

@@ -37,11 +37,18 @@ Publicar um executável:
 
 ```powershell
 dotnet publish src\Rabisco -c Release -r win-x64
+dotnet publish src\Rabisco -c Release -r win-x64 -o publish
 ```
 
 ## Onde ficam os dados
 
 `%LOCALAPPDATA%\Rabisco\rabisco.db` (SQLite, modo WAL). A versão do esquema fica em `PRAGMA user_version`.
+
+- `vault.key`: chave do cofre, embrulhada pela senha mestra (PBKDF2-SHA256 + AES-256-GCM) e pelo DPAPI do Windows.
+  O cofre bloqueia sozinho após 5 minutos sem uso.
+- **Backup** (menu ⋯ da lista → *Fazer backup…*): um arquivo `.rabisco` com banco, chave, configurações e imagens,
+  todo cifrado com a senha mestra. Pode ir para um pen drive. *Restaurar backup…* substitui os dados atuais
+  (os antigos ficam em `antes-da-restauracao-*`) e reinicia o app.
 
 ## Estrutura
 

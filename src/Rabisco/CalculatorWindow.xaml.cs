@@ -54,7 +54,7 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
         SetTitleBar(DragRegion);
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(AppWindow, _hwnd);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -90,7 +90,6 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
             UpdateCaptionInset();
             ExpressionBox.Focus(FocusState.Programmatic);
         };
-        RootGrid.ActualThemeChanged += (_, _) => ApplyColors();
         AppWindow.Changed += OnAppWindowChanged;
         Closed += OnClosed;
     }
@@ -191,8 +190,8 @@ public sealed partial class CalculatorWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
-        ResultText.Foreground = new SolidColorBrush(ThemePalette.Ink);
+        RootGrid.Background = ThemePalette.BackgroundBrush;
+        ResultText.Foreground = ThemePalette.InkBrush;
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
     }
 

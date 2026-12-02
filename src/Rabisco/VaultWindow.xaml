@@ -17,7 +17,8 @@
             HorizontalContentAlignment="Stretch"
             VerticalContentAlignment="Stretch"
             IsTabStop="False">
-            <Grid RowSpacing="8">
+            <Grid>
+            <Grid x:Name="ContentGrid" RowSpacing="8" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -82,6 +83,62 @@
                     FontSize="12"
                     TextWrapping="Wrap" />
             </Grid>
+
+            <!-- Senha mestra: criar, desbloquear ou alterar (o modo é escolhido no código). -->
+            <ScrollViewer x:Name="LockPanel" VerticalScrollBarVisibility="Auto">
+                <StackPanel VerticalAlignment="Center" Spacing="8">
+                    <FontIcon x:Name="LockIcon" FontSize="28" Glyph="&#xE72E;" />
+                    <TextBlock
+                        x:Name="LockTitle"
+                        HorizontalAlignment="Center"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="LockHint"
+                        FontSize="12"
+                        Opacity="0.75"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                    <PasswordBox
+                        x:Name="CurrentBox"
+                        AutomationProperties.Name="Senha mestra"
+                        KeyDown="Lock_KeyDown"
+                        MaxLength="256"
+                        PlaceholderText="Senha mestra" />
+                    <PasswordBox
+                        x:Name="NewBox"
+                        AutomationProperties.Name="Nova senha mestra"
+                        KeyDown="Lock_KeyDown"
+                        MaxLength="256"
+                        PlaceholderText="Nova senha mestra" />
+                    <PasswordBox
+                        x:Name="ConfirmBox"
+                        AutomationProperties.Name="Confirme a senha mestra"
+                        KeyDown="Lock_KeyDown"
+                        MaxLength="256"
+                        PlaceholderText="Confirme a senha" />
+                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                        <ProgressRing
+                            x:Name="LockProgress"
+                            Width="16"
+                            Height="16"
+                            IsActive="False" />
+                        <Button x:Name="LockCancel" Click="LockCancel_Click" Content="Cancelar" />
+                        <Button
+                            x:Name="LockSubmit"
+                            Click="LockSubmit_Click"
+                            Style="{StaticResource AccentButtonStyle}" />
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="LockStatus"
+                        FontSize="12"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+            </Grid>
         </ContentControl>
 
         <!-- Barra superior: [área de arrastar] [fixar] [menu] [botão fechar do sistema] -->
@@ -118,6 +175,26 @@
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <FontIcon FontSize="14" Glyph="&#xE8FD;" />
                                     <TextBlock Text="Lista de notas" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button
+                                x:Name="LockNowButton"
+                                Click="LockNow_Click"
+                                Style="{StaticResource FlyoutActionButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="14" Glyph="&#xE72E;" />
+                                    <TextBlock Text="Bloquear cofre" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button
+                                x:Name="ChangePasswordButton"
+                                Click="ChangePassword_Click"
+                                Style="{StaticResource FlyoutActionButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon FontSize="14" Glyph="&#xE8D7;" />
+                                    <TextBlock Text="Alterar senha mestra" />
                                 </StackPanel>
                             </Button>
 

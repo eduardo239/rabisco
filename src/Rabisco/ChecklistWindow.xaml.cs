@@ -29,7 +29,8 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
     private readonly nint _hwnd;
     private readonly DispatcherQueueTimer _layoutTimer;
     private readonly List<ChecklistItem> _items;
-    private Brush _ink = new SolidColorBrush(Colors.Black);
+    private readonly List<TextBlock> _rowLabels = new();
+    private Brush _ink = ThemePalette.InkBrush;
     private bool _layoutDirty;
 
     public ChecklistWindow(Note note, NoteManager manager)
@@ -43,7 +44,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
         SetTitleBar(DragRegion);
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(AppWindow, _hwnd);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -71,7 +72,6 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             UpdateCaptionInset();
             AddBox.Focus(FocusState.Programmatic);
         };
-        RootGrid.ActualThemeChanged += (_, _) => ApplyColors();
         AppWindow.Changed += OnAppWindowChanged;
         Closed += OnClosed;
     }
@@ -171,9 +171,9 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        _ink = new SolidColorBrush(ThemePalette.Ink);
-        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
-        Progress.Foreground = new SolidColorBrush(ThemePalette.Ink);
+        _ink = ThemePalette.InkBrush;
+        RootGrid.Background = ThemePalette.BackgroundBrush;
+        Progress.Foreground = _ink;
         ProgressText.Foreground = _ink;
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
         Render();
@@ -181,7 +181,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
 
     // ---- Itens ----
 
-    private void Render()
+    private void UpdateProgress()
     {
         var done = _items.Count(i => i.Done);
         Progress.Maximum = Math.Max(_items.Count, 1);
@@ -189,18 +189,21 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
         ProgressText.Text = _items.Count == 0
             ? "Sem itens"
             : string.Create(CultureInfo.CurrentCulture, $"{done} de {_items.Count}");
+    }
 
+    private void Render()
+    {
+        UpdateProgress();
         ItemsPanel.Children.Clear();
+        _rowLabels.Clear();
         for (var i = 0; i < _items.Count; i++)
         {
-            ItemsPanel.Children.Add(CreateRow(i));
+            ItemsPanel.Children.Add(CreateRow(_items[i]));
         }
     }
 
-    private UIElement CreateRow(int index)
+    private UIElement CreateRow(ChecklistItem item)
     {
-        var item = _items[index];
-
         var label = new TextBlock
         {
             Text = item.Text,
@@ -210,6 +213,11 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             Opacity = item.Done ? 0.55 : 1,
             TextDecorations = item.Done ? TextDecorations.Strikethrough : TextDecorations.None,
         };
+        _rowLabels.Add(label);
+
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var box = new CheckBox
         {
@@ -219,7 +227,7 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetName(box, item.Text);
-        box.Click += (_, _) => Toggle(index, box.IsChecked == true);
+        box.Click += (_, _) => Toggle(ItemsPanel.Children.IndexOf(row), box.IsChecked == true);
 
         var remove = new Button
         {
@@ -227,17 +235,14 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             Height = 24,
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Colors.Transparent),
+            Background = ThemePalette.TransparentBrush,
             BorderThickness = new Thickness(0),
             Content = new FontIcon { Glyph = "", FontSize = 10 },
         };
         AutomationProperties.SetName(remove, "Remover item");
-        remove.Click += (_, _) => Remove(index);
+        remove.Click += (_, _) => Remove(ItemsPanel.Children.IndexOf(row));
         Grid.SetColumn(remove, 1);
 
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(box);
         row.Children.Add(remove);
         return row;
@@ -245,16 +250,31 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
 
     private void Toggle(int index, bool done)
     {
+        if ((uint)index >= (uint)_items.Count)
+        {
+            return;
+        }
+
         _items[index] = _items[index] with { Done = done };
+        var label = _rowLabels[index];
+        label.Opacity = done ? 0.55 : 1;
+        label.TextDecorations = done ? TextDecorations.Strikethrough : TextDecorations.None;
         Persist();
-        Render();
+        UpdateProgress();
     }
 
     private void Remove(int index)
     {
+        if ((uint)index >= (uint)_items.Count)
+        {
+            return;
+        }
+
         _items.RemoveAt(index);
+        _rowLabels.RemoveAt(index);
+        ItemsPanel.Children.RemoveAt(index);
         Persist();
-        Render();
+        UpdateProgress();
     }
 
     private void AddItem()
@@ -265,10 +285,12 @@ public sealed partial class ChecklistWindow : Window, INoteWindow
             return;
         }
 
-        _items.Add(new ChecklistItem(false, text));
+        var item = new ChecklistItem(false, text);
+        _items.Add(item);
         AddBox.Text = string.Empty;
+        ItemsPanel.Children.Add(CreateRow(item));
         Persist();
-        Render();
+        UpdateProgress();
     }
 
     private void Persist()

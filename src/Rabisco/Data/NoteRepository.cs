@@ -4,11 +4,13 @@ using Rabisco.Models;
 
 namespace Rabisco.Data;
 
-public sealed class NoteRepository
+public sealed class NoteRepository : IDisposable
 {
-    private const int SchemaVersion = 3;
+    /// <summary>Versão do esquema que este app sabe ler (um backup de versão maior é recusado).</summary>
+    public const int SchemaVersion = 3;
 
     private readonly string _connectionString;
+    private SqliteConnection? _connection;
 
     public NoteRepository(string databasePath)
     {
@@ -27,7 +29,7 @@ public sealed class NoteRepository
 
     public void Initialize()
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
 
         command.CommandText = "PRAGMA user_version;";
@@ -83,7 +85,7 @@ public sealed class NoteRepository
 
     public List<Note> GetAll()
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, content, color, x, y, width, height, is_open, is_pinned, created_at, updated_at, kind, notified_on
@@ -118,7 +120,7 @@ public sealed class NoteRepository
 
     public void Upsert(Note note)
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO notes (id, content, color, x, y, width, height, is_open, is_pinned, created_at, updated_at, kind, notified_on)
@@ -151,9 +153,36 @@ public sealed class NoteRepository
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Atualiza apenas posição, tamanho e estado da janela sem regravar o conteúdo.</summary>
+    public void UpdateLayout(Note note)
+    {
+        var connection = GetConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE notes SET
+                x           = $x,
+                y           = $y,
+                width       = $width,
+                height      = $height,
+                is_open     = $isOpen,
+                is_pinned   = $isPinned,
+                notified_on = $notifiedOn
+            WHERE id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", note.Id);
+        command.Parameters.AddWithValue("$x", (object?)note.X ?? DBNull.Value);
+        command.Parameters.AddWithValue("$y", (object?)note.Y ?? DBNull.Value);
+        command.Parameters.AddWithValue("$width", note.Width);
+        command.Parameters.AddWithValue("$height", note.Height);
+        command.Parameters.AddWithValue("$isOpen", note.IsOpen);
+        command.Parameters.AddWithValue("$isPinned", note.IsPinned);
+        command.Parameters.AddWithValue("$notifiedOn", (object?)note.NotifiedOn ?? DBNull.Value);
+        command.ExecuteNonQuery();
+    }
+
     public void Delete(string id)
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM notes WHERE id = $id;";
         command.Parameters.AddWithValue("$id", id);
@@ -162,7 +191,7 @@ public sealed class NoteRepository
 
     public void SaveSecret(string entryId, byte[] data)
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO vault_secrets (entry_id, data) VALUES ($id, $data)
@@ -175,7 +204,7 @@ public sealed class NoteRepository
 
     public byte[]? GetSecret(string entryId)
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT data FROM vault_secrets WHERE entry_id = $id;";
         command.Parameters.AddWithValue("$id", entryId);
@@ -184,15 +213,42 @@ public sealed class NoteRepository
 
     public void DeleteSecret(string entryId)
     {
-        using var connection = Open();
+        var connection = GetConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM vault_secrets WHERE entry_id = $id;";
         command.Parameters.AddWithValue("$id", entryId);
         command.ExecuteNonQuery();
     }
 
-    private SqliteConnection Open()
+    /// <summary>Cópia consistente do banco (inclui o que ainda está no WAL) em um arquivo novo.</summary>
+    public void BackupTo(string destinationPath)
     {
+        using var source = new SqliteConnection(_connectionString);
+        source.Open();
+        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = destinationPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        }.ToString());
+        destination.Open();
+        source.BackupDatabase(destination);
+    }
+
+    public void Dispose()
+    {
+        _connection?.Dispose();
+        _connection = null;
+    }
+
+    // Mantém uma conexão aberta para evitar reabrir e reconfigurar PRAGMAs a cada salvamento automático.
+    private SqliteConnection GetConnection()
+    {
+        if (_connection is not null)
+        {
+            return _connection;
+        }
+
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
 
@@ -200,6 +256,8 @@ public sealed class NoteRepository
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL;";
         command.ExecuteNonQuery();
+
+        _connection = connection;
         return connection;
     }
 
@@ -207,6 +265,9 @@ public sealed class NoteRepository
     private static string FormatDate(DateTimeOffset value) =>
         value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
+    // Uma data ilegível (banco editado à mão ou restaurado de fora) não pode impedir o app de abrir.
     private static DateTimeOffset ParseDate(string value) =>
-        DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : DateTimeOffset.UnixEpoch;
 }

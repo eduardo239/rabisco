@@ -6,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -42,8 +43,15 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private readonly DispatcherQueueTimer _highlightTimer;
     private bool _gutterPending;
     private ScrollViewer? _scroller;
-    private readonly Stack<(string Text, int Caret)> _undoStack = new();
+    private bool _scrollBarsHooked;
+    private bool? _rectNeedsScrollOffset;
+    private readonly LinkedList<(string Text, int Caret)> _undoStack = new();
     private readonly Stack<(string Text, int Caret)> _redoStack = new();
+    private readonly List<int> _paragraphStarts = [0];
+    private readonly List<TextBlock> _gutterPool = [];
+    private bool _paragraphStartsDirty = true;
+    private string? _lastHighlightedDocText;
+    private bool _highlightFullPending = true;
     private int _lastCaret;
     private DateTime _lastUndoPush;
 
@@ -59,7 +67,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
         SetTitleBar(DragRegion);
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(AppWindow, _hwnd);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -71,7 +79,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
 
         _contentTimer = CreateDebounceTimer(FlushContent);
         _layoutTimer = CreateDebounceTimer(FlushLayout);
-        // O realce reformata o texto todo: espera a digitação dar uma pausa em vez de rodar a cada tecla.
+        // O realce reformata o trecho alterado: espera a digitação dar uma pausa em vez de rodar a cada tecla.
         _highlightTimer = CreateDebounceTimer(Highlight, TimeSpan.FromMilliseconds(120));
 
         ContentBox.Document.SetText(TextSetOptions.None, note.Content.Replace("\r\n", "\n").Replace('\n', '\r'));
@@ -83,11 +91,17 @@ public sealed partial class NoteWindow : Window, INoteWindow
         AppSettings.SpellCheckChanged += OnSpellCheckChanged;
         ContentBox.IsSpellCheckEnabled = AppSettings.SpellCheck;
         ContentBox.SizeChanged += (_, _) => ScheduleGutter();
+        ContentBox.Loaded += (_, _) =>
+        {
+            HookScroller();
+            ScheduleGutter();
+        };
+        ContentBox.SelectionChanged += (_, _) => ScheduleGutter();
+        ContentBox.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => ScheduleGutter()), handledEventsToo: true);
         ApplyLineNumbers();
         UpdatePinButton();
 
         RootGrid.Loaded += OnLoaded;
-        RootGrid.ActualThemeChanged += (_, _) => ApplyColors();
         AppWindow.Changed += OnAppWindowChanged;
         Closed += OnClosed;
     }
@@ -259,7 +273,12 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private string GetPlainText()
     {
         ContentBox.Document.GetText(TextGetOptions.None, out var text);
-        text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (text.Contains("\r\n", StringComparison.Ordinal))
+        {
+            text = text.Replace("\r\n", "\n");
+        }
+
+        text = text.Replace('\r', '\n');
         return text.EndsWith('\n') ? text[..^1] : text;
     }
 
@@ -282,15 +301,10 @@ public sealed partial class NoteWindow : Window, INoteWindow
         var now = DateTime.UtcNow;
         if (_undoStack.Count == 0 || now - _lastUndoPush > UndoGroupDelay)
         {
-            _undoStack.Push((Note.Content, _lastCaret));
+            _undoStack.AddLast((Note.Content, _lastCaret));
             if (_undoStack.Count > MaxUndoSteps)
             {
-                var kept = _undoStack.Take(MaxUndoSteps).Reverse().ToArray();
-                _undoStack.Clear();
-                foreach (var step in kept)
-                {
-                    _undoStack.Push(step);
-                }
+                _undoStack.RemoveFirst();
             }
         }
 
@@ -299,6 +313,7 @@ public sealed partial class NoteWindow : Window, INoteWindow
 
         Note.Content = text;
         _lastCaret = ContentBox.Document.Selection.StartPosition;
+        _paragraphStartsDirty = true;
         _contentDirty = true;
         Restart(_contentTimer);
         Restart(_highlightTimer);
@@ -316,37 +331,62 @@ public sealed partial class NoteWindow : Window, INoteWindow
         if (e.Key == VirtualKey.Z && !shift)
         {
             e.Handled = true;
-            Restore(_undoStack, _redoStack);
+            Undo();
         }
         else if (e.Key == VirtualKey.Y || (e.Key == VirtualKey.Z && shift))
         {
             e.Handled = true;
-            Restore(_redoStack, _undoStack);
+            Redo();
         }
     }
 
     private static bool IsKeyDown(VirtualKey key) =>
         InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
-    private void Restore(Stack<(string Text, int Caret)> from, Stack<(string Text, int Caret)> to)
+    private void Undo()
     {
-        if (from.Count == 0)
+        if (_undoStack.Last is null)
         {
             return;
         }
 
-        to.Push((Note.Content, _lastCaret));
-        var (text, caret) = from.Pop();
+        _redoStack.Push((Note.Content, _lastCaret));
+        var step = _undoStack.Last.Value;
+        _undoStack.RemoveLast();
+        ApplyRestoredStep(step.Text, step.Caret);
+    }
 
+    private void Redo()
+    {
+        if (_redoStack.Count == 0)
+        {
+            return;
+        }
+
+        _undoStack.AddLast((Note.Content, _lastCaret));
+        if (_undoStack.Count > MaxUndoSteps)
+        {
+            _undoStack.RemoveFirst();
+        }
+
+        var (text, caret) = _redoStack.Pop();
+        ApplyRestoredStep(text, caret);
+    }
+
+    private void ApplyRestoredStep(string text, int caret)
+    {
         // Note.Content já igual ao novo texto: o TextChanged resultante é ignorado.
         Note.Content = text;
         ContentBox.Document.SetText(TextSetOptions.None, text.Replace("\r\n", "\n").Replace('\n', '\r'));
         ContentBox.Document.Selection.SetRange(caret, caret);
         _lastCaret = caret;
         _lastUndoPush = DateTime.MinValue;
+        _paragraphStartsDirty = true;
         _contentDirty = true;
+        _highlightFullPending = true;
         Restart(_contentTimer);
         Highlight();
+        ScheduleGutter();
     }
 
     private void Highlight()
@@ -354,12 +394,57 @@ public sealed partial class NoteWindow : Window, INoteWindow
         _highlighting = true;
         try
         {
-            NoteHighlighter.Apply(ContentBox.Document, ThemePalette.Ink);
+            var document = ContentBox.Document;
+            document.GetText(TextGetOptions.None, out var text);
+
+            if (_highlightFullPending || _lastHighlightedDocText is null)
+            {
+                NoteHighlighter.ApplyRange(document, text, ThemePalette.Ink, 0, text.Length);
+                _highlightFullPending = false;
+            }
+            else if (text != _lastHighlightedDocText)
+            {
+                var (start, end) = DirtyLineBounds(_lastHighlightedDocText, text);
+                NoteHighlighter.ApplyRange(document, text, ThemePalette.Ink, start, end);
+            }
+
+            _lastHighlightedDocText = text;
         }
         finally
         {
             _highlighting = false;
         }
+    }
+
+    private static (int Start, int End) DirtyLineBounds(string previous, string current)
+    {
+        var minLen = Math.Min(previous.Length, current.Length);
+        var prefix = 0;
+        while (prefix < minLen && previous[prefix] == current[prefix])
+        {
+            prefix++;
+        }
+
+        var maxSuffix = minLen - prefix;
+        var suffix = 0;
+        while (suffix < maxSuffix && previous[previous.Length - 1 - suffix] == current[current.Length - 1 - suffix])
+        {
+            suffix++;
+        }
+
+        var dirtyStart = prefix;
+        while (dirtyStart > 0 && current[dirtyStart - 1] != '\r')
+        {
+            dirtyStart--;
+        }
+
+        var dirtyEnd = current.Length - suffix;
+        while (dirtyEnd < current.Length && current[dirtyEnd] != '\r')
+        {
+            dirtyEnd++;
+        }
+
+        return (dirtyStart, dirtyEnd);
     }
 
     // Cola sempre texto puro, sem trazer formatação de outros programas.
@@ -442,30 +527,65 @@ public sealed partial class NoteWindow : Window, INoteWindow
     // Rolar o texto precisa mover os números junto.
     private void HookScroller()
     {
-        if (_scroller is not null)
+        if (_scroller is null)
+        {
+            ContentBox.ApplyTemplate();
+            _scroller = FindDescendant<ScrollViewer>(ContentBox);
+            if (_scroller is not null)
+            {
+                _scroller.ViewChanging += (_, _) => ScheduleGutter();
+                _scroller.ViewChanged += (_, _) => ScheduleGutter();
+                _scroller.Loaded += (_, _) => HookScrollBars();
+            }
+        }
+
+        HookScrollBars();
+    }
+
+    private void HookScrollBars()
+    {
+        if (_scroller is null || _scrollBarsHooked)
         {
             return;
         }
 
-        ContentBox.ApplyTemplate();
-        _scroller = FindScrollViewer(ContentBox);
-        if (_scroller is not null)
+        _scroller.ApplyTemplate();
+        var count = 0;
+        HookScrollBarsRecursive(_scroller, ref count);
+        if (count > 0)
         {
-            _scroller.ViewChanged += (_, _) => ScheduleGutter();
+            _scrollBarsHooked = true;
         }
     }
 
-    private static ScrollViewer? FindScrollViewer(DependencyObject parent)
+    private void HookScrollBarsRecursive(DependencyObject parent, ref int hookedCount)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is ScrollViewer viewer)
+            if (child is ScrollBar bar)
             {
-                return viewer;
+                bar.ValueChanged += (_, _) => ScheduleGutter();
+                hookedCount++;
+            }
+            else
+            {
+                HookScrollBarsRecursive(child, ref hookedCount);
+            }
+        }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match)
+            {
+                return match;
             }
 
-            if (FindScrollViewer(child) is { } found)
+            if (FindDescendant<T>(child) is { } found)
             {
                 return found;
             }
@@ -483,62 +603,123 @@ public sealed partial class NoteWindow : Window, INoteWindow
         }
 
         _gutterPending = true;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, UpdateGutter);
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, UpdateGutter);
     }
 
     // Um número por parágrafo, na altura onde ele começa: acompanha as linhas quebradas pelo texto longo.
-    // Só os parágrafos visíveis são medidos.
+    // Só os parágrafos visíveis são medidos; reutiliza TextBlocks do pool durante a rolagem.
     private void UpdateGutter()
     {
         _gutterPending = false;
-        Gutter.Children.Clear();
         if (!AppSettings.LineNumbers || ContentBox.ActualHeight <= 0)
         {
+            HideUnusedGutterLabels(0);
             return;
         }
 
         var document = ContentBox.Document;
-        document.GetText(TextGetOptions.None, out var text);
-
-        var starts = new List<int> { 0 };
-        for (var i = 0; i < text.Length; i++)
+        if (_paragraphStartsDirty)
         {
-            if (text[i] == '\r' && i + 1 < text.Length)
+            document.GetText(TextGetOptions.None, out var text);
+            _paragraphStarts.Clear();
+            _paragraphStarts.Add(0);
+            for (var i = 0; i < text.Length; i++)
             {
-                starts.Add(i + 1);
+                if (text[i] == '\r' && i + 1 < text.Length)
+                {
+                    _paragraphStarts.Add(i + 1);
+                }
+            }
+
+            _paragraphStartsDirty = false;
+        }
+
+        if (_scroller is null)
+        {
+            HookScroller();
+        }
+
+        var scrollOffset = 0.0;
+        if (_scroller is { VerticalOffset: var vOffset } && vOffset > 0)
+        {
+            if (_rectNeedsScrollOffset is null && vOffset > ContentBox.Padding.Top + 4)
+            {
+                document.GetRange(0, 0)
+                    .GetRect(PointOptions.ClientCoordinates | PointOptions.Start | PointOptions.AllowOffClient, out var originRect, out _);
+                if (originRect.Height > 0)
+                {
+                    _rectNeedsScrollOffset = originRect.Y >= ContentBox.Padding.Top - 1;
+                }
+            }
+
+            if (_rectNeedsScrollOffset == true)
+            {
+                scrollOffset = vOffset;
             }
         }
 
         var height = ContentBox.ActualHeight;
-        var top = document.GetRangeFromPoint(new Point(ContentBox.Padding.Left + 4, 2), PointOptions.ClientCoordinates).StartPosition;
-        var bottom = document.GetRangeFromPoint(new Point(ContentBox.Padding.Left + 4, Math.Max(height - 2, 3)), PointOptions.ClientCoordinates).StartPosition;
-        var first = ParagraphAt(starts, top);
-        var last = Math.Min(ParagraphAt(starts, bottom), first + MaxGutterLines);
+        var xQuery = ContentBox.Padding.Left + 4;
+        var topY = ContentBox.Padding.Top + 2 + scrollOffset;
+        var bottomY = Math.Max(height - ContentBox.Padding.Bottom - 2, ContentBox.Padding.Top + 3) + scrollOffset;
+        var top = document.GetRangeFromPoint(new Point(xQuery, topY), PointOptions.ClientCoordinates | PointOptions.AllowOffClient).StartPosition;
+        var bottom = document.GetRangeFromPoint(new Point(xQuery, bottomY), PointOptions.ClientCoordinates | PointOptions.AllowOffClient).StartPosition;
+        var first = ParagraphAt(_paragraphStarts, top);
+        var last = Math.Min(ParagraphAt(_paragraphStarts, bottom), first + MaxGutterLines);
 
-        var foreground = new SolidColorBrush(ThemePalette.InkFaint);
+        var foreground = ThemePalette.InkFaintBrush;
+        var fontFamily = ContentBox.FontFamily;
+        var fontSize = ContentBox.FontSize * 0.85;
+        var labelWidth = Gutter.Width - 6;
+        var used = 0;
+
         for (var paragraph = first; paragraph <= last; paragraph++)
         {
-            document.GetRange(starts[paragraph], starts[paragraph])
-                .GetRect(PointOptions.ClientCoordinates | PointOptions.Start, out var rect, out _);
-            if (rect.Height <= 0 || rect.Y + rect.Height < 0 || rect.Y > height)
+            document.GetRange(_paragraphStarts[paragraph], _paragraphStarts[paragraph])
+                .GetRect(PointOptions.ClientCoordinates | PointOptions.Start | PointOptions.AllowOffClient, out var rect, out _);
+            var y = rect.Y - scrollOffset;
+            if (rect.Height <= 0 || y + rect.Height < 0 || y > height)
             {
                 continue;
             }
 
-            var label = new TextBlock
-            {
-                Text = (paragraph + 1).ToString(CultureInfo.CurrentCulture),
-                Width = Gutter.Width - 6,
-                TextAlignment = TextAlignment.Right,
-                FontFamily = ContentBox.FontFamily,
-                FontSize = ContentBox.FontSize * 0.85,
-                LineHeight = rect.Height,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                Foreground = foreground,
-                IsHitTestVisible = false,
-            };
-            Canvas.SetTop(label, rect.Y);
-            Gutter.Children.Add(label);
+            var label = GetOrCreateGutterLabel(used++);
+            label.Text = (paragraph + 1).ToString(CultureInfo.CurrentCulture);
+            label.Width = labelWidth;
+            label.FontFamily = fontFamily;
+            label.FontSize = fontSize;
+            label.LineHeight = rect.Height;
+            label.Foreground = foreground;
+            label.Visibility = Visibility.Visible;
+            Canvas.SetTop(label, y);
+        }
+
+        HideUnusedGutterLabels(used);
+    }
+
+    private TextBlock GetOrCreateGutterLabel(int index)
+    {
+        if (index < _gutterPool.Count)
+        {
+            return _gutterPool[index];
+        }
+
+        var label = new TextBlock
+        {
+            TextAlignment = TextAlignment.Right,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            IsHitTestVisible = false,
+        };
+        _gutterPool.Add(label);
+        Gutter.Children.Add(label);
+        return label;
+    }
+
+    private void HideUnusedGutterLabels(int fromIndex)
+    {
+        for (var i = fromIndex; i < _gutterPool.Count; i++)
+        {
+            _gutterPool[i].Visibility = Visibility.Collapsed;
         }
     }
 
@@ -561,8 +742,9 @@ public sealed partial class NoteWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
-        ContentBox.Foreground = new SolidColorBrush(ThemePalette.Ink);
+        RootGrid.Background = ThemePalette.BackgroundBrush;
+        ContentBox.Foreground = ThemePalette.InkBrush;
+        _highlightFullPending = true;
         Highlight();
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
         ScheduleGutter();

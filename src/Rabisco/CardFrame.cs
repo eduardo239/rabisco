@@ -70,7 +70,7 @@ public sealed class CardFrame
         window.SetTitleBar(parts.DragRegion);
 
         _hwnd = WindowNative.GetWindowHandle(window);
-        window.AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(window.AppWindow, _hwnd);
         if (window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -107,7 +107,6 @@ public sealed class CardFrame
             ApplyTheme();
             UpdateCaptionInset();
         };
-        parts.Root.ActualThemeChanged += (_, _) => ApplyTheme();
         window.AppWindow.Changed += OnAppWindowChanged;
     }
 
@@ -200,7 +199,7 @@ public sealed class CardFrame
 
     private void ApplyTheme()
     {
-        _parts.Root.Background = new SolidColorBrush(ThemePalette.Background);
+        _parts.Root.Background = ThemePalette.BackgroundBrush;
         TitleBarColors.Apply(_window.AppWindow.TitleBar, _parts.Root.ActualTheme == ElementTheme.Dark);
         _onThemeApplied?.Invoke();
     }

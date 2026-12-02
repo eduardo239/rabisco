@@ -1,6 +1,6 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
-using Rabisco.Services;
 using Windows.UI;
 
 namespace Rabisco.Theming;
@@ -26,33 +26,35 @@ public static partial class NoteHighlighter
     [GeneratedRegex(@"`[^`\r]+`")]
     private static partial Regex CodePattern();
 
-    // ---- Destaque de código estilo terminal ----
+    // Única passada por linha para tokens de código: comentários e strings vêm primeiro e consomem o trecho inteiro.
+    [GeneratedRegex(@"(?<=^|\s)//.*|/\*.*?(?:\*/|$)|""[^""\r]*""|^\s*#\w+|\b(?:if|else|while|for|foreach|do|switch|case|default|break|continue|return|goto|try|catch|finally|throw|new|delete|class|struct|enum|interface|namespace|using|import|from|include|public|private|protected|static|const|readonly|virtual|override|async|await|var|let|function|def|lambda|int|long|short|float|double|char|bool|byte|string|void|auto|true|false|null|nullptr|None|True|False|this|self)\b|\b[A-Za-z_]\w*(?=\s*\()|\b\d+(?:\.\d+)?\b|[{}()\[\];]|->|&&|\|\||[!=<>]=?")]
+    private static partial Regex CodeTokenPattern();
 
-    [GeneratedRegex(@"\b(if|else|while|for|foreach|do|switch|case|default|break|continue|return|goto|try|catch|finally|throw|new|delete|class|struct|enum|interface|namespace|using|import|from|include|public|private|protected|static|const|readonly|virtual|override|async|await|var|let|function|def|lambda|int|long|short|float|double|char|bool|byte|string|void|auto|true|false|null|nullptr|None|True|False|this|self)\b")]
-    private static partial Regex KeywordPattern();
+    private static readonly FrozenSet<string> Keywords = new[]
+    {
+        "if", "else", "while", "for", "foreach", "do", "switch", "case", "default", "break", "continue", "return",
+        "goto", "try", "catch", "finally", "throw", "new", "delete", "class", "struct", "enum", "interface",
+        "namespace", "using", "import", "from", "include", "public", "private", "protected", "static", "const",
+        "readonly", "virtual", "override", "async", "await", "var", "let", "function", "def", "lambda",
+        "int", "long", "short", "float", "double", "char", "bool", "byte", "string", "void", "auto",
+        "true", "false", "null", "nullptr", "None", "True", "False", "this", "self",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
-    [GeneratedRegex(@"\b[A-Za-z_]\w*(?=\s*\()")]
-    private static partial Regex FunctionPattern();
-
-    [GeneratedRegex(@"^\s*#\w+")]
-    private static partial Regex PreprocessorPattern();
-
-    [GeneratedRegex(@"\b\d+(\.\d+)?\b")]
-    private static partial Regex NumberPattern();
-
-    [GeneratedRegex(@"[{}()\[\];]|->|&&|\|\||[!=<>]=?")]
-    private static partial Regex PunctuationPattern();
-
-    [GeneratedRegex(@"""[^""\r]*""")]
-    private static partial Regex StringPattern();
-
-    // "//" só no começo da linha ou depois de espaço, para não pegar "https://".
-    [GeneratedRegex(@"(?<=^|\s)//.*|/\*.*?(\*/|$)")]
-    private static partial Regex CommentPattern();
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> KeywordLookup =
+        Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
 
     public static void Apply(RichEditTextDocument document, Color ink)
     {
         document.GetText(TextGetOptions.None, out var text);
+        ApplyRange(document, text, ink, 0, text.Length);
+    }
+
+    /// <summary>Reaplica o realce apenas no intervalo [<paramref name="rangeStart"/>, <paramref name="rangeEnd"/>) de <paramref name="text"/>.</summary>
+    public static void ApplyRange(RichEditTextDocument document, string text, Color ink, int rangeStart, int rangeEnd)
+    {
+        var span = text.AsSpan();
+        rangeStart = Math.Clamp(rangeStart, 0, span.Length);
+        rangeEnd = Math.Clamp(rangeEnd, rangeStart, span.Length);
 
         var syntax = ThemePalette.Syntax;
         var marker = syntax.Keyword;
@@ -63,18 +65,36 @@ public static partial class NoteHighlighter
         document.BatchDisplayUpdates();
         try
         {
-            var all = document.GetRange(0, TextConstants.MaxUnitCount).CharacterFormat;
-            all.ForegroundColor = ink;
-            all.Bold = FormatEffect.Off;
-            all.Italic = FormatEffect.Off;
+            var resetEnd = rangeStart == 0 && rangeEnd == span.Length ? TextConstants.MaxUnitCount : rangeEnd;
+            var reset = document.GetRange(rangeStart, resetEnd).CharacterFormat;
+            reset.ForegroundColor = ink;
+            reset.Bold = FormatEffect.Off;
+            reset.Italic = FormatEffect.Off;
 
-            var start = 0;
-            foreach (var line in text.Split('\r'))
+            var pos = rangeStart;
+            while (pos <= rangeEnd)
             {
-                HighlightLine(document, line, start, marker, heading, code, quote);
-                HighlightCode(document, line, start, syntax);
+                var relEnd = span[pos..].IndexOf('\r');
+                var lineLen = relEnd < 0 ? span.Length - pos : relEnd;
+                if (lineLen > 0)
+                {
+                    var line = span.Slice(pos, lineLen);
+                    if (!HighlightLine(document, line, pos, marker, heading, code, quote))
+                    {
+                        HighlightCode(document, line, pos, syntax);
+                    }
+                }
 
-                start += line.Length + 1;
+                if (relEnd < 0)
+                {
+                    break;
+                }
+
+                pos += lineLen + 1;
+                if (pos >= rangeEnd && pos > rangeStart)
+                {
+                    break;
+                }
             }
         }
         finally
@@ -83,66 +103,101 @@ public static partial class NoteHighlighter
         }
     }
 
-    private static void HighlightLine(
-        RichEditTextDocument document, string line, int start, Color marker, Color heading, Color code, Color quote)
+    // Retorna true se a linha inteira foi tratada (título ou citação) e não precisa do realce de código.
+    private static bool HighlightLine(
+        RichEditTextDocument document, ReadOnlySpan<char> line, int start, Color marker, Color heading, Color code, Color quote)
     {
-        if (line.Length == 0)
+        if (line.IndexOf('#') >= 0)
         {
-            return;
-        }
-
-        if (HeadingPattern().Match(line) is { Success: true } h)
-        {
-            Format(document, start, start + line.Length, heading, bold: true);
-            Format(document, start + h.Groups[1].Index, start + h.Groups[1].Index + h.Groups[1].Length, marker, bold: true);
-            return;
-        }
-
-        if (QuotePattern().IsMatch(line))
-        {
-            Format(document, start, start + line.Length, quote, italic: true);
-            return;
-        }
-
-        if (ListPattern().Match(line) is { Success: true } l)
-        {
-            Format(document, start + l.Groups[1].Index, start + l.Groups[1].Index + l.Groups[1].Length, marker, bold: true);
-        }
-
-        foreach (Match m in BoldPattern().Matches(line))
-        {
-            Format(document, start + m.Index, start + m.Index + m.Length, bold: true);
-        }
-
-        foreach (Match m in CodePattern().Matches(line))
-        {
-            Format(document, start + m.Index, start + m.Index + m.Length, code);
-        }
-    }
-
-    // A ordem importa: cada passo pinta por cima do anterior (strings e comentários vencem o resto).
-    private static void HighlightCode(RichEditTextDocument document, string line, int start, SyntaxColors syntax)
-    {
-        if (line.Length == 0)
-        {
-            return;
-        }
-
-        void Paint(Regex pattern, Color color)
-        {
-            foreach (Match m in pattern.Matches(line))
+            foreach (var m in HeadingPattern().EnumerateMatches(line))
             {
-                Format(document, start + m.Index, start + m.Index + m.Length, color);
+                Format(document, start, start + line.Length, heading, bold: true);
+                var hashesStart = line[..m.Length].IndexOf('#');
+                var hashesEnd = hashesStart;
+                while (hashesEnd < m.Length && line[hashesEnd] == '#')
+                {
+                    hashesEnd++;
+                }
+
+                Format(document, start + hashesStart, start + hashesEnd, marker, bold: true);
+                return true;
             }
         }
 
-        Paint(PunctuationPattern(), syntax.Punctuation);
-        Paint(NumberPattern(), syntax.String);
-        Paint(FunctionPattern(), syntax.Function);
-        Paint(KeywordPattern(), syntax.Keyword);
-        Paint(PreprocessorPattern(), syntax.Keyword);
-        Paint(StringPattern(), syntax.String);
-        Paint(CommentPattern(), syntax.Comment);
+        if (line.IndexOf('>') >= 0 && QuotePattern().IsMatch(line))
+        {
+            Format(document, start, start + line.Length, quote, italic: true);
+            return true;
+        }
+
+        foreach (var m in ListPattern().EnumerateMatches(line))
+        {
+            var markerStart = 0;
+            while (markerStart < m.Length && char.IsWhiteSpace(line[markerStart]))
+            {
+                markerStart++;
+            }
+
+            var markerEnd = m.Length - 1;
+            Format(document, start + markerStart, start + markerEnd, marker, bold: true);
+            break;
+        }
+
+        if (line.Contains("**", StringComparison.Ordinal))
+        {
+            foreach (var m in BoldPattern().EnumerateMatches(line))
+            {
+                Format(document, start + m.Index, start + m.Index + m.Length, bold: true);
+            }
+        }
+
+        if (line.IndexOf('`') >= 0)
+        {
+            foreach (var m in CodePattern().EnumerateMatches(line))
+            {
+                Format(document, start + m.Index, start + m.Index + m.Length, code);
+            }
+        }
+
+        return false;
+    }
+
+    private static void HighlightCode(RichEditTextDocument document, ReadOnlySpan<char> line, int start, SyntaxColors syntax)
+    {
+        foreach (var m in CodeTokenPattern().EnumerateMatches(line))
+        {
+            var token = line.Slice(m.Index, m.Length);
+            var first = token[0];
+            Color color;
+
+            if (first == '"')
+            {
+                color = syntax.String;
+            }
+            else if (first == '/')
+            {
+                color = syntax.Comment;
+            }
+            else if (first == '#' || char.IsWhiteSpace(first))
+            {
+                // PreprocessorPattern (^\s*#\w+) pode começar com espaço em branco.
+                color = syntax.Keyword;
+            }
+            else if (char.IsAsciiDigit(first))
+            {
+                color = syntax.String;
+            }
+            else if (char.IsAsciiLetter(first) || first == '_')
+            {
+                color = KeywordLookup.Contains(token) ? syntax.Keyword : syntax.Function;
+            }
+            else
+            {
+                color = syntax.Punctuation;
+            }
+
+            Format(document, start + m.Index, start + m.Index + m.Length, color);
+        }
     }
 
     private static void Format(
@@ -164,7 +219,4 @@ public static partial class NoteHighlighter
             format.Italic = FormatEffect.On;
         }
     }
-
-    private static Color Hex(uint rgb) =>
-        Color.FromArgb(0xFF, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 }

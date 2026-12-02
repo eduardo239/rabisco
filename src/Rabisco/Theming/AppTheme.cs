@@ -2,11 +2,12 @@ using Microsoft.UI.Xaml;
 
 namespace Rabisco.Theming;
 
-/// <summary>Os temas do app: variações de um monitor CRT, com destaque de código e scanlines.</summary>
+/// <summary>Os temas do app, com paleta própria e destaque de código.</summary>
 public enum AppTheme
 {
     Crt,
     CrtRose,
+    Midnight,
 }
 
 public static class AppThemeExtensions

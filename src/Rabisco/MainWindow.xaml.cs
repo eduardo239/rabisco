@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +10,7 @@ using Rabisco.Models;
 using Rabisco.Services;
 using Rabisco.Theming;
 using Windows.Graphics;
+using Windows.Storage.Pickers;
 using WinRT.Interop;
 
 namespace Rabisco;
@@ -23,6 +25,7 @@ public sealed partial class MainWindow : Window
     private readonly nint _hwnd;
     private readonly WindowSubclass _subclass;
     private readonly TrayIcon _tray;
+    private readonly DispatcherQueueTimer _filterTimer;
     private string _filter = string.Empty;
 
     public MainWindow(NoteManager manager)
@@ -38,12 +41,17 @@ public sealed partial class MainWindow : Window
         _hwnd = WindowNative.GetWindowHandle(this);
         RestoreBounds();
 
+        _filterTimer = DispatcherQueue.CreateTimer();
+        _filterTimer.Interval = TimeSpan.FromMilliseconds(100);
+        _filterTimer.IsRepeating = false;
+        _filterTimer.Tick += (_, _) => ApplyFilter();
+
         SyncThemeItems();
         _manager.Notes.CollectionChanged += (_, _) => ApplyFilter();
         ApplyFilter();
 
         // O Rabisco vive só na área de notificação: sem botão na barra de tarefas.
-        AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(AppWindow, _hwnd);
 
         _tray = new TrayIcon(_hwnd, "Rabisco") { IsStartupEnabled = () => StartupRegistration.IsEnabled };
         _tray.CommandInvoked += OnTrayCommand;
@@ -52,7 +60,6 @@ public sealed partial class MainWindow : Window
         RegisterHotKeys();
 
         RootGrid.Loaded += (_, _) => ApplyTitleBarColors();
-        RootGrid.ActualThemeChanged += (_, _) => ApplyTitleBarColors();
         AppWindow.Closing += OnClosing;
         Closed += OnClosed;
     }
@@ -100,34 +107,70 @@ public sealed partial class MainWindow : Window
     private void ApplyTitleBarColors()
     {
         TitleBarColors.Apply(AppWindow.TitleBar, RootGrid.ActualTheme == ElementTheme.Dark);
-
-        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
-
-        // Os cards leem o tema ao serem criados: recria a lista.
-        var items = FilteredNotes.ToList();
-        FilteredNotes.Clear();
-        foreach (var note in items)
-        {
-            FilteredNotes.Add(note);
-        }
+        RootGrid.Background = ThemePalette.BackgroundBrush;
     }
 
     private void ApplyFilter()
     {
+        _filterTimer.Stop();
         var matches = _manager.Notes.Where(Matches).ToList();
-        if (!matches.SequenceEqual(FilteredNotes))
-        {
-            FilteredNotes.Clear();
-            foreach (var note in matches)
-            {
-                FilteredNotes.Add(note);
-            }
-        }
+        SyncFilteredNotes(matches);
 
         EmptyState.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyStateText.Text = _filter.Length == 0
             ? "Nenhuma nota ainda.\nClique em + para começar a rabiscar."
             : "Nenhuma nota encontrada.";
+    }
+
+    private void SyncFilteredNotes(List<Note> matches)
+    {
+        if (matches.Count == 0)
+        {
+            if (FilteredNotes.Count > 0)
+            {
+                FilteredNotes.Clear();
+            }
+
+            return;
+        }
+
+        if (FilteredNotes.Count == 0)
+        {
+            foreach (var note in matches)
+            {
+                FilteredNotes.Add(note);
+            }
+
+            return;
+        }
+
+        var matchSet = new HashSet<Note>(matches);
+        for (var i = FilteredNotes.Count - 1; i >= 0; i--)
+        {
+            if (!matchSet.Contains(FilteredNotes[i]))
+            {
+                FilteredNotes.RemoveAt(i);
+            }
+        }
+
+        for (var i = 0; i < matches.Count; i++)
+        {
+            var target = matches[i];
+            if (i < FilteredNotes.Count && ReferenceEquals(FilteredNotes[i], target))
+            {
+                continue;
+            }
+
+            var current = FilteredNotes.IndexOf(target);
+            if (current >= 0)
+            {
+                FilteredNotes.Move(current, i);
+            }
+            else
+            {
+                FilteredNotes.Insert(i, target);
+            }
+        }
     }
 
     // Busca sem diferenciar maiúsculas nem acentos ("acao" encontra "Ação").
@@ -139,7 +182,14 @@ public sealed partial class MainWindow : Window
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         _filter = sender.Text.Trim();
-        ApplyFilter();
+        if (_filter.Length == 0)
+        {
+            ApplyFilter();
+            return;
+        }
+
+        _filterTimer.Stop();
+        _filterTimer.Start();
     }
 
     private void NewNote_Click(object sender, RoutedEventArgs e) => _manager.Create();
@@ -207,7 +257,7 @@ public sealed partial class MainWindow : Window
             {
                 XamlRoot = Content.XamlRoot,
                 RequestedTheme = RootGrid.RequestedTheme,
-                Background = new SolidColorBrush(ThemePalette.Surface),
+                Background = ThemePalette.SurfaceBrush,
                 Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
                 Title = "Excluir nota?",
                 Content = "Esta nota será apagada permanentemente.",
@@ -229,6 +279,7 @@ public sealed partial class MainWindow : Window
     {
         ThemeCrtItem.IsChecked = AppSettings.Theme == AppTheme.Crt;
         ThemeCrtRoseItem.IsChecked = AppSettings.Theme == AppTheme.CrtRose;
+        ThemeMidnightItem.IsChecked = AppSettings.Theme == AppTheme.Midnight;
     }
 
     private void Theme_Click(object sender, RoutedEventArgs e)
@@ -240,6 +291,250 @@ public sealed partial class MainWindow : Window
     }
 
     private void Quit_Click(object sender, RoutedEventArgs e) => App.Current.Quit();
+
+    // ---- Backup ----
+
+    private bool _backupBusy;
+
+    private async void Backup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_backupBusy)
+        {
+            return;
+        }
+
+        _backupBusy = true;
+        try
+        {
+            await CreateBackupAsync();
+        }
+        finally
+        {
+            _backupBusy = false;
+        }
+    }
+
+    private async Task CreateBackupAsync()
+    {
+        var create = !VaultKey.HasMasterPassword;
+        var password = await AskPasswordAsync(
+            create ? "Crie uma senha mestra" : "Fazer backup",
+            create
+                ? "O backup é cifrado com a senha mestra, a mesma que protege o cofre de senhas. " +
+                  $"Use pelo menos {VaultKey.MinPasswordLength} caracteres. Sem ela, nem você consegue restaurar o backup."
+                : "Digite a senha mestra. Ela será pedida para restaurar este backup, inclusive em outro computador.",
+            "Continuar",
+            confirm: create,
+            accept: async value =>
+            {
+                try
+                {
+                    if (create)
+                    {
+                        await VaultKey.SetMasterPasswordAsync(value);
+                        return null;
+                    }
+
+                    return await VaultKey.VerifyAsync(value) ? null : "Senha incorreta.";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.Cryptography.CryptographicException)
+                {
+                    // Sem isto, uma chave ilegível derrubava o app (exceção dentro de um handler async void).
+                    return "Não foi possível abrir a chave do cofre neste computador.";
+                }
+            });
+        if (password is null)
+        {
+            return;
+        }
+
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.ComputerFolder,
+            SuggestedFileName = $"Rabisco-backup-{DateTime.Now:yyyy-MM-dd}",
+        };
+        picker.FileTypeChoices.Add("Backup do Rabisco", [BackupService.Extension]);
+        InitializeWithWindow.Initialize(picker, _hwnd);
+        var file = await picker.PickSaveFileAsync();
+        if (file is null || string.IsNullOrEmpty(file.Path))
+        {
+            return;
+        }
+
+        _manager.FlushOpenWindows();
+        try
+        {
+            await BackupService.CreateAsync(_manager.BackupDatabase, file.Path, password);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException or System.Security.Cryptography.CryptographicException)
+        {
+            await ShowMessageAsync("Não foi possível salvar o backup", ex.Message);
+            return;
+        }
+
+        await ShowMessageAsync(
+            "Backup salvo",
+            $"{file.Path}\n\nO arquivo está cifrado com a senha mestra. Guarde a senha: sem ela o backup não abre.");
+    }
+
+    private async void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_backupBusy)
+        {
+            return;
+        }
+
+        _backupBusy = true;
+        try
+        {
+            await RestoreBackupAsync();
+        }
+        finally
+        {
+            _backupBusy = false;
+        }
+    }
+
+    private async Task RestoreBackupAsync()
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        picker.FileTypeFilter.Add(BackupService.Extension);
+        InitializeWithWindow.Initialize(picker, _hwnd);
+        var file = await picker.PickSingleFileAsync();
+        if (file is null || string.IsNullOrEmpty(file.Path))
+        {
+            return;
+        }
+
+        var password = await AskPasswordAsync(
+            "Restaurar backup",
+            "Todas as notas e senhas deste computador serão substituídas pelas do backup, e o Rabisco vai reiniciar. " +
+            $"Os dados atuais ficam guardados em {AppPaths.DataFolder}\\antes-da-restauracao-…\n\n" +
+            "Digite a senha mestra usada quando o backup foi feito.",
+            "Restaurar",
+            confirm: false,
+            accept: async value =>
+            {
+                try
+                {
+                    return await BackupService.StageRestoreAsync(file.Path, value) switch
+                    {
+                        RestoreResult.Ok => null,
+                        RestoreResult.WrongPassword => "Senha incorreta (ou o arquivo está corrompido).",
+                        RestoreResult.NewerVersion => "Este backup foi feito por uma versão mais nova do Rabisco. Atualize o app antes de restaurar.",
+                        _ => "Este arquivo não é um backup válido do Rabisco.",
+                    };
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                {
+                    return $"Não foi possível ler o backup: {ex.Message}";
+                }
+            });
+        if (password is null)
+        {
+            return;
+        }
+
+        App.Current.Restart();
+    }
+
+    /// <summary>
+    /// Pede uma senha num diálogo; <paramref name="accept"/> devolve uma mensagem de erro (o diálogo continua aberto)
+    /// ou null para aceitar. Retorna a senha aceita, ou null se cancelado.
+    /// </summary>
+    private async Task<string?> AskPasswordAsync(string title, string message, string primary, bool confirm, Func<string, Task<string?>> accept)
+    {
+        var passwordBox = new PasswordBox { PlaceholderText = confirm ? "Nova senha mestra" : "Senha mestra", MaxLength = 256 };
+        var confirmBox = new PasswordBox
+        {
+            PlaceholderText = "Confirme a senha",
+            MaxLength = 256,
+            Visibility = confirm ? Visibility.Visible : Visibility.Collapsed,
+        };
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var progress = new ProgressRing { Width = 20, Height = 20, IsActive = false, HorizontalAlignment = HorizontalAlignment.Left };
+
+        var panel = new StackPanel { Spacing = 10, MaxWidth = 380 };
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(passwordBox);
+        panel.Children.Add(confirmBox);
+        panel.Children.Add(error);
+        panel.Children.Add(progress);
+
+        var dialog = CreateDialog(title, panel);
+        dialog.PrimaryButtonText = primary;
+        dialog.CloseButtonText = "Cancelar";
+        dialog.DefaultButton = ContentDialogButton.Primary;
+
+        string? accepted = null;
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                var value = passwordBox.Password;
+                var problem = confirm
+                    ? VaultKey.ValidateNew(value, confirmBox.Password)
+                    : value.Length == 0 ? "Digite a senha mestra." : null;
+
+                if (problem is null)
+                {
+                    dialog.IsPrimaryButtonEnabled = false;
+                    progress.IsActive = true;
+                    try
+                    {
+                        problem = await accept(value);
+                    }
+                    finally
+                    {
+                        progress.IsActive = false;
+                        dialog.IsPrimaryButtonEnabled = true;
+                    }
+                }
+
+                if (problem is not null)
+                {
+                    error.Text = problem;
+                    error.Visibility = Visibility.Visible;
+                    passwordBox.Focus(FocusState.Programmatic);
+                    args.Cancel = true;
+                    return;
+                }
+
+                accepted = value;
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        };
+
+        var result = await dialog.ShowAsync();
+        passwordBox.Password = string.Empty;
+        confirmBox.Password = string.Empty;
+        return result == ContentDialogResult.Primary ? accepted : null;
+    }
+
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = CreateDialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        dialog.CloseButtonText = "OK";
+        await dialog.ShowAsync();
+    }
+
+    private ContentDialog CreateDialog(string title, object content)
+    {
+        ShowAndActivate();
+        return new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            RequestedTheme = RootGrid.RequestedTheme,
+            Background = ThemePalette.SurfaceBrush,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+            Title = title,
+            Content = content,
+        };
+    }
 
     private void RegisterHotKeys()
     {

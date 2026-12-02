@@ -7,10 +7,6 @@
     xmlns:theming="using:Rabisco.Theming"
     Title="Rabisco">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
-
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
@@ -127,7 +123,24 @@
                                 GroupName="Theme"
                                 Tag="CrtRose"
                                 Text="CRT Cherry" />
+                            <RadioMenuFlyoutItem
+                                x:Name="ThemeMidnightItem"
+                                Click="Theme_Click"
+                                GroupName="Theme"
+                                Tag="Midnight"
+                                Text="Midnight" />
                         </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Click="Backup_Click" Text="Fazer backup…">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE74E;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Click="Restore_Click" Text="Restaurar backup…">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE777;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Click="Quit_Click" Text="Sair do Rabisco">
                             <MenuFlyoutItem.Icon>
@@ -184,7 +197,7 @@
                             </MenuFlyout>
                         </Grid.ContextFlyout>
 
-                        <Border Background="{x:Bind theming:ThemePalette.AccentBrush}" CornerRadius="{x:Bind theming:CardStyle.StripeRadius}" />
+                        <Border Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="{x:Bind theming:CardStyle.StripeRadius}" />
 
                         <Grid Grid.Column="1" Padding="12,0,12,0" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -205,7 +218,7 @@
                                 VerticalAlignment="Center"
                                 FontFamily="{x:Bind theming:CardStyle.Font}"
                                 FontWeight="Bold"
-                                Foreground="{x:Bind theming:ThemePalette.AccentBrush}"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                 Text="$"
                                 Visibility="{x:Bind theming:CardStyle.PromptVisibility}" />
                             <TextBlock

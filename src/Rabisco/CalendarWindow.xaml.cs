@@ -27,16 +27,29 @@ public sealed partial class CalendarWindow : Window, INoteWindow
     private const int WeekRows = 6;
     private static readonly TimeSpan SaveDelay = TimeSpan.FromMilliseconds(400);
 
+    private sealed class DayCell
+    {
+        public required Grid Container { get; init; }
+        public required Border Disc { get; init; }
+        public required TextBlock Label { get; init; }
+        public required Ellipse Dot { get; init; }
+        public DateOnly Date { get; set; }
+    }
+
     private readonly NoteManager _manager;
     private readonly nint _hwnd;
     private readonly DispatcherQueueTimer _layoutTimer;
     private readonly DispatcherQueueTimer _dayTimer;
     private readonly List<CalendarEvent> _events;
+    private readonly List<TextBlock> _weekdayHeaders = new(7);
+    private readonly DayCell[] _dayCells = new DayCell[7 * WeekRows];
     private DateOnly _today = Today();
     private DateOnly _selected = Today();
     private DateOnly _month = FirstOfMonth(Today());
-    private Brush _ink = new SolidColorBrush(Colors.Black);
-    private Brush _marker = new SolidColorBrush(Colors.Black);
+    private DateOnly? _renderedEventsMonth;
+    private bool _eventsDirty = true;
+    private Brush _ink = ThemePalette.InkBrush;
+    private Brush _marker = ThemePalette.KeywordBrush;
     private bool _layoutDirty;
 
     public CalendarWindow(Note note, NoteManager manager)
@@ -50,7 +63,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
         SetTitleBar(DragRegion);
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        AppWindow.IsShownInSwitchers = false;
+        NativeMethods.HideFromSwitchers(AppWindow, _hwnd);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsMinimizable = false;
@@ -80,6 +93,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
         };
         _dayTimer.Start();
 
+        InitMonthGrid(CultureInfo.CurrentCulture);
         ApplyFont();
         UpdatePinButton();
         AppSettings.FontChanged += OnFontChanged;
@@ -89,7 +103,6 @@ public sealed partial class CalendarWindow : Window, INoteWindow
             ApplyColors();
             UpdateCaptionInset();
         };
-        RootGrid.ActualThemeChanged += (_, _) => ApplyColors();
         AppWindow.Changed += OnAppWindowChanged;
         Closed += OnClosed;
     }
@@ -190,36 +203,19 @@ public sealed partial class CalendarWindow : Window, INoteWindow
     private void ApplyColors()
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
-        _ink = new SolidColorBrush(ThemePalette.Ink);
+        _ink = ThemePalette.InkBrush;
         // Marcações (hoje, dias com evento) na cor de destaque do tema.
-        _marker = new SolidColorBrush(ThemePalette.Syntax.Keyword);
-        RootGrid.Background = new SolidColorBrush(ThemePalette.Background);
+        _marker = ThemePalette.KeywordBrush;
+        RootGrid.Background = ThemePalette.BackgroundBrush;
         TitleBarColors.Apply(AppWindow.TitleBar, dark);
+        _eventsDirty = true;
         Render();
     }
 
     // ---- Calendário ----
 
-    private void Render()
+    private void InitMonthGrid(CultureInfo culture)
     {
-        var culture = CultureInfo.CurrentCulture;
-        var monthName = _month.ToString("MMMM yyyy", culture);
-        MonthText.Text = char.ToUpper(monthName[0], culture) + monthName[1..];
-        MonthText.Foreground = _ink;
-
-        SelectedText.Text = _selected.ToString("dddd, d 'de' MMMM", culture);
-        SelectedText.Foreground = _ink;
-
-        BuildMonthGrid(culture);
-        BuildEvents();
-    }
-
-    private void BuildMonthGrid(CultureInfo culture)
-    {
-        MonthGrid.Children.Clear();
-        MonthGrid.RowDefinitions.Clear();
-        MonthGrid.ColumnDefinitions.Clear();
-
         for (var column = 0; column < 7; column++)
         {
             MonthGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -246,73 +242,106 @@ public sealed partial class CalendarWindow : Window, INoteWindow
             };
             Grid.SetColumn(header, column);
             MonthGrid.Children.Add(header);
+            _weekdayHeaders.Add(header);
         }
 
-        var eventDays = _events.Select(e => e.Date).ToHashSet();
-        var offset = ((int)_month.DayOfWeek - (int)firstDay + 7) % 7;
-        var start = _month.AddDays(-offset);
-
-        for (var i = 0; i < 7 * WeekRows; i++)
+        for (var i = 0; i < _dayCells.Length; i++)
         {
-            var date = start.AddDays(i);
-            var cell = CreateDayCell(date, eventDays.Contains(date));
-            Grid.SetColumn(cell, i % 7);
-            Grid.SetRow(cell, 1 + i / 7);
-            MonthGrid.Children.Add(cell);
-        }
-    }
+            var label = new TextBlock
+            {
+                FontSize = 12,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
 
-    private FrameworkElement CreateDayCell(DateOnly date, bool hasEvent)
-    {
-        var isToday = date == _today;
+            var disc = new Border
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(12),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 1, 0, 0),
+                Child = label,
+            };
 
-        var label = new TextBlock
-        {
-            Text = date.Day.ToString(CultureInfo.CurrentCulture),
-            FontSize = 12,
-            // O destaque de hoje usa a cor do cartão, então o número precisa de tinta escura fixa.
-            Foreground = isToday ? new SolidColorBrush(ThemePalette.Background) : _ink,
-            FontWeight = hasEvent ? FontWeights.Bold : FontWeights.Normal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-
-        var disc = new Border
-        {
-            Width = 24,
-            Height = 24,
-            CornerRadius = new CornerRadius(12),
-            Background = isToday ? new SolidColorBrush(ThemePalette.Ink) : null,
-            BorderBrush = _ink,
-            BorderThickness = new Thickness(date == _selected ? 1.5 : 0),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 1, 0, 0),
-            Child = label,
-        };
-
-        var cell = new Grid
-        {
-            Background = new SolidColorBrush(Colors.Transparent),
-            Opacity = date.Month == _month.Month ? 1 : 0.4,
-        };
-        cell.Children.Add(disc);
-
-        if (hasEvent)
-        {
-            cell.Children.Add(new Ellipse
+            var dot = new Ellipse
             {
                 Width = 4,
                 Height = 4,
-                Fill = _marker,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, 0, 1),
-            });
+                Visibility = Visibility.Collapsed,
+            };
+
+            var container = new Grid { Background = ThemePalette.TransparentBrush };
+            container.Children.Add(disc);
+            container.Children.Add(dot);
+
+            var cell = new DayCell { Container = container, Disc = disc, Label = label, Dot = dot };
+            container.Tapped += (_, _) => Select(cell.Date);
+
+            Grid.SetColumn(container, i % 7);
+            Grid.SetRow(container, 1 + i / 7);
+            MonthGrid.Children.Add(container);
+            _dayCells[i] = cell;
+        }
+    }
+
+    private void Render()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var monthName = _month.ToString("MMMM yyyy", culture);
+        MonthText.Text = char.ToUpper(monthName[0], culture) + monthName[1..];
+        MonthText.Foreground = _ink;
+
+        SelectedText.Text = _selected.ToString("dddd, d 'de' MMMM", culture);
+        SelectedText.Foreground = _ink;
+
+        UpdateMonthGrid(culture);
+        if (_eventsDirty || _renderedEventsMonth != _month)
+        {
+            BuildEvents();
+            _renderedEventsMonth = _month;
+            _eventsDirty = false;
+        }
+    }
+
+    private void UpdateMonthGrid(CultureInfo culture)
+    {
+        for (var i = 0; i < _weekdayHeaders.Count; i++)
+        {
+            _weekdayHeaders[i].Foreground = _ink;
         }
 
-        cell.Tapped += (_, _) => Select(date);
-        return cell;
+        var eventDays = _events.Select(e => e.Date).ToHashSet();
+        var firstDay = culture.DateTimeFormat.FirstDayOfWeek;
+        var offset = ((int)_month.DayOfWeek - (int)firstDay + 7) % 7;
+        var start = _month.AddDays(-offset);
+        var bgBrush = ThemePalette.BackgroundBrush;
+        var inkBrush = ThemePalette.InkBrush;
+
+        for (var i = 0; i < _dayCells.Length; i++)
+        {
+            var date = start.AddDays(i);
+            var cell = _dayCells[i];
+            var isToday = date == _today;
+            var hasEvent = eventDays.Contains(date);
+
+            cell.Date = date;
+            cell.Label.Text = date.Day.ToString(culture);
+            cell.Label.Foreground = isToday ? bgBrush : _ink;
+            cell.Label.FontWeight = hasEvent ? FontWeights.Bold : FontWeights.Normal;
+
+            cell.Disc.Background = isToday ? inkBrush : null;
+            cell.Disc.BorderBrush = _ink;
+            cell.Disc.BorderThickness = new Thickness(date == _selected ? 1.5 : 0);
+
+            cell.Container.Opacity = date.Month == _month.Month ? 1 : 0.4;
+            cell.Dot.Fill = _marker;
+            cell.Dot.Visibility = hasEvent ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void BuildEvents()
@@ -351,7 +380,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
         var row = new Grid
         {
             ColumnSpacing = 8,
-            Background = new SolidColorBrush(Colors.Transparent),
+            Background = ThemePalette.TransparentBrush,
             Opacity = ev.Date < _today ? 0.55 : 1,
         };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
@@ -383,7 +412,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
             Width = 24,
             Height = 24,
             Padding = new Thickness(0),
-            Background = new SolidColorBrush(Colors.Transparent),
+            Background = ThemePalette.TransparentBrush,
             BorderThickness = new Thickness(0),
             Content = new FontIcon { Glyph = "", FontSize = 10 },
         };
@@ -401,8 +430,28 @@ public sealed partial class CalendarWindow : Window, INoteWindow
 
     private void Select(DateOnly date)
     {
+        var previousSelected = _selected;
         _selected = date;
-        _month = FirstOfMonth(date);
+        var targetMonth = FirstOfMonth(date);
+        if (targetMonth == _month)
+        {
+            SelectedText.Text = _selected.ToString("dddd, d 'de' MMMM", CultureInfo.CurrentCulture);
+            foreach (var cell in _dayCells)
+            {
+                if (cell.Date == previousSelected)
+                {
+                    cell.Disc.BorderThickness = new Thickness(0);
+                }
+                else if (cell.Date == _selected)
+                {
+                    cell.Disc.BorderThickness = new Thickness(1.5);
+                }
+            }
+
+            return;
+        }
+
+        _month = targetMonth;
         Render();
     }
 
@@ -448,6 +497,7 @@ public sealed partial class CalendarWindow : Window, INoteWindow
 
     private void Persist()
     {
+        _eventsDirty = true;
         Note.Content = CalendarEvents.Serialize(_events);
         _manager.SaveContent(Note);
     }
