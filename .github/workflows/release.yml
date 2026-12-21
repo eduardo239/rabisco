@@ -1,0 +1,88 @@
+name: Release
+
+# Para publicar uma versão:
+#   git tag v0.2.0
+#   git push origin v0.2.0
+# Tags com hífen (ex.: v0.2.0-beta.1) viram pré-release.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Publish (${{ matrix.rid }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        rid: [win-x64, win-arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Versão a partir da tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $version = $tag.TrimStart('v')
+          # Version aceita sufixo (0.2.0-beta.1); FileVersion/AssemblyVersion precisam ser só numéricos.
+          $numeric = ($version -split '-')[0]
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "numeric=$numeric" >> $env:GITHUB_OUTPUT
+
+      - name: Publish
+        shell: pwsh
+        run: >
+          dotnet publish src/Rabisco/Rabisco.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          -o out/Rabisco
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:FileVersion=${{ steps.version.outputs.numeric }}
+          -p:AssemblyVersion=${{ steps.version.outputs.numeric }}
+
+      - name: Compactar
+        shell: pwsh
+        run: |
+          $zip = "Rabisco-${{ steps.version.outputs.version }}-${{ matrix.rid }}.zip"
+          Compress-Archive -Path out/Rabisco -DestinationPath $zip
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  $zip" | Out-File "$zip.sha256" -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rabisco-${{ matrix.rid }}
+          path: |
+            Rabisco-*.zip
+            Rabisco-*.zip.sha256
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Criar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=""
+          if [[ "$TAG" == *-* ]]; then prerelease="--prerelease"; fi
+          gh release create "$TAG" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "Rabisco $TAG" \
+            --generate-notes \
+            $prerelease
